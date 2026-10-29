@@ -102,3 +102,31 @@ export function cardDetail(c: Card): string {
     <div class="detail-text"><h3>${cardName(c)}</h3><p class="spd">${speed}</p>${c.kind === 'special' ? body : `<p>${body}</p>`}</div>
   </div>`;
 }
+
+/** Velká karta pro výběr v Garáži: všechno, co karta umí, je vidět přímo na ní. */
+export function bigCardHtml(c: Card): string {
+  const speed = c.plus
+    ? `<span class="bc-speed plus">${'+'.repeat(c.plus)}</span>`
+    : `<span class="bc-speed">${c.value ?? 0}</span>`;
+  const cost = c.cost
+    ? `<span class="bc-cost">${icon(c.cost.heat ? 'heat' : 'scrap')}${c.cost.heat ? `${c.cost.heat} Heat` : `Koš ${c.cost.scrap}`}</span>`
+    : '';
+  const rows = (c.abilities ?? [])
+    .map(
+      (a) =>
+        `<li>${icon(a.type)}<span>${ABILITY_INFO[a.type].name}<small>${ABILITY_INFO[a.type].desc(a.x)}</small></span>${a.type === 'doubleSlip' || a.type === 'accelerate' ? '' : `<b>${a.x}</b>`}</li>`,
+    )
+    .join('');
+  const costRow = c.cost
+    ? `<li class="costli">${icon(c.cost.heat ? 'heat' : 'scrap')}<span>Povinná cena<small>${c.cost.heat ? `Při odhalení zaplatíš ${c.cost.heat} Heat. Když nemáš, karta se nahradí náhodnou (+).` : `Při odhalení odhodíš ${c.cost.scrap} ${c.cost.scrap === 1 ? 'kartu' : 'karty'} z balíčku.`}</small></span></li>`
+    : '';
+  const plusRow = c.plus
+    ? `<li class="plusli">${icon('plus')}<span>Náhodná rychlost<small>Za každé + se z balíčku otočí karta 1–4.</small></span></li>`
+    : '';
+  const oneRow = c.oneTime ? `<li class="plusli">${icon('sponsor')}<span>Jednorázová<small>Po zahrání nebo odhození odchází ze hry.</small></span></li>` : '';
+  return `<div class="bigcard${c.oneTime ? ' sponsor' : ''}">
+    <div class="bc-top">${speed}<span class="bc-kind">${c.oneTime ? 'Sponzor' : 'Speciální'}<small>${c.plus ? 'náhodná rychlost' : 'rychlost'}</small></span>${cost}</div>
+    <ul class="bc-abil">${rows}${costRow}${plusRow}${oneRow}</ul>
+    <div class="bc-name">${cardName(c)}</div>
+  </div>`;
+}

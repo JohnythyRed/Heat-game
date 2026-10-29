@@ -93,8 +93,6 @@ export interface TrackDef {
   /** Otočení tvaru ve stupních. */
   rotate?: number;
   shape: TrackSegment[];
-  /** Delší varianta trati (zápis např. „S7 T80/4 S6“, S = rovinka, T = zatáčka úhel/pole). */
-  longShape: string;
 }
 
 export type RaceLength = 'short' | 'long';
@@ -130,7 +128,7 @@ export interface Settings {
   seed: number;
   /** Garáž: místo startovních upgradů draft 3 speciálních karet. */
   garage: boolean;
-  /** Krátký (≈16–25 tahů) nebo dlouhý (≈22–36 tahů) závod. */
+  /** Krátký (≈16–25 tahů) nebo dlouhý (≈28–36 tahů) závod. */
   length: RaceLength;
   botType?: BotType;
   weather?: boolean;

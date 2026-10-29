@@ -113,7 +113,10 @@ describe('setup', () => {
     expect(TRACKS.length).toBeGreaterThanOrEqual(5);
     for (const t of [...TRACKS, ...LONG_TRACKS]) {
       expect(t.corners.length).toBeGreaterThanOrEqual(4);
-      if (t.variant === 'long') expect(t.length).toBeGreaterThan(TRACKS.find((x) => x.id === t.id)!.length);
+      if (t.variant === 'long') {
+        expect(t.corners.length).toBeGreaterThanOrEqual(6);
+        expect(TRACKS.some((x) => x.id === t.id)).toBe(false);
+      }
       const turns = t.shape.reduce((s, seg) => s + ('turn' in seg ? seg.turn : 0), 0);
       expect(turns).toBe(360);
       // Startovní rošt (3 pole za čarou) musí být bez zatáček.

@@ -53,7 +53,7 @@ import {
   type ReactAction,
 } from './engine/engine';
 import type { BotType, Card, CarColor, GameState, Gear, RaceLength, Settings, Track } from './engine/types';
-import { abilityRows, cardDetail, cardHtml } from './ui/cards';
+import { bigCardHtml, cardDetail, cardHtml } from './ui/cards';
 import { buildGeometry } from './ui/geometry';
 import { icon, installIcons } from './ui/icons';
 import { CAR_FILL, carSvg, TrackView } from './ui/trackView';
@@ -85,7 +85,6 @@ const ui = {
   error: '',
   speedShown: -1,
   champSel: null as number | null,
-  champReplace: null as number | null,
 };
 
 interface Prefs {
@@ -201,7 +200,7 @@ function renderSetup() {
         <h2>Délka závodu</h2>
         <div class="seg two">
           <button class="${prefs.length === 'short' ? 'on' : ''}" data-action="length" data-v="short">Krátký<small>≈ 16–25 tahů</small></button>
-          <button class="${prefs.length === 'long' ? 'on' : ''}" data-action="length" data-v="long">Dlouhý<small>≈ 22–36 tahů</small></button>
+          <button class="${prefs.length === 'long' ? 'on' : ''}" data-action="length" data-v="long">Dlouhý<small>≈ 28–36 tahů</small></button>
         </div>
       </section>
       <section>
@@ -291,31 +290,62 @@ function startState() {
   else mountGame();
 }
 
+/** Karusel karet k výběru: všechno je na kartě, tlačítko dole vybere kartu uprostřed. */
+function pickerHtml(offer: Card[], action: string): string {
+  return `
+    <p class="pick-hint">${icon('slipBoost')} Přejížděj prstem mezi ${offer.length} kartami, pak ťukni dole na <b>Vybrat</b>.</p>
+    <div class="carousel" id="carousel">
+      ${offer.map((c, i) => `<article class="slide" style="--i:${i}" data-slide="${i}" data-id="${c.id}">${bigCardHtml(c)}</article>`).join('')}
+    </div>
+    <div class="pick-foot">
+      <div class="dots" id="dots">${offer.map((_, i) => `<i class="${i === 0 ? 'on' : ''}"></i>`).join('')}</div>
+      <button class="primary big pickbtn" id="pickbtn" data-action="${action}" data-v="${offer[0].id}"><span>Vybrat kartu <span id="pickno">1</span> z ${offer.length}</span></button>
+    </div>`;
+}
+
+function deckStrip(cards: Card[], title: string): string {
+  if (!cards.length) return '';
+  return `<div class="deckstrip"><span>${title}</span><div>${cards.map((c) => cardHtml(c, 'static mini')).join('') || '<em>zatím nic</em>'}</div></div>`;
+}
+
+/** Tečky a tlačítko „Vybrat“ podle karty uprostřed karuselu; ťuknutí na kartu ji přisune doprostřed. */
+function bindCarousel() {
+  const car = document.getElementById('carousel');
+  const dots = document.getElementById('dots');
+  const btn = document.getElementById('pickbtn');
+  if (!car || !dots || !btn) return;
+  const slides = [...car.querySelectorAll<HTMLElement>('.slide')];
+  const update = () => {
+    const mid = car.scrollLeft + car.clientWidth / 2;
+    const dist = (sl: HTMLElement) => Math.abs(sl.offsetLeft + sl.offsetWidth / 2 - mid);
+    const best = slides.reduce((b, sl, i) => (dist(sl) < dist(slides[b]) ? i : b), 0);
+    [...dots.children].forEach((d, i) => d.classList.toggle('on', i === best));
+    slides.forEach((sl, i) => sl.classList.toggle('center', i === best));
+    btn.dataset.v = slides[best].dataset.id;
+    document.getElementById('pickno')!.textContent = String(best + 1);
+  };
+  car.addEventListener('scroll', update, { passive: true });
+  slides.forEach((sl) => sl.addEventListener('click', () => sl.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' })));
+  update();
+}
+
 function renderDraft() {
   const s = state!;
   const d = s.draft!;
   const p = humanCar(s).player!;
   const picked = p.deck.filter((c) => c.kind === 'special');
   app.innerHTML = `
-    <div class="draft">
+    <div class="draft picker">
+      ${champ ? `<div class="champ-banner">${champBanner()}</div>` : ''}
       <header>
-        ${champ ? `<div class="champ-banner">${champBanner()}</div>` : ''}
-        <div class="eyebrow">Garáž · výběr ${d.pick} / ${DRAFT_PICKS}</div>
-        <h1>Vyber si kartu do balíčku</h1>
-        <p>Speciální karty nahradí startovní upgrady. Podržením karty kdykoli ve hře uvidíš její popis.</p>
+        <div class="steps">${Array.from({ length: DRAFT_PICKS }, (_, i) => `<i class="${i < d.pick - 1 ? 'done' : i === d.pick - 1 ? 'now' : ''}">${i + 1}</i>`).join('')}<span class="eyebrow">Garáž · karta ${d.pick} ze ${DRAFT_PICKS}</span></div>
+        <h1>Vyber kartu do balíčku</h1>
       </header>
-      <div class="offers">
-        ${d.offer.map((c) => `<button class="offer ${ui.draftSel === c.id ? 'on' : ''}" data-action="draftsel" data-v="${c.id}">
-          <div class="offer-card">${cardHtml(c, 'static big')}</div>
-          <div class="offer-text">
-            ${offerText(c)}
-          </div>
-        </button>`).join('')}
-      </div>
-      ${picked.length ? `<div class="picked"><span>Už máš:</span>${picked.map((c) => cardHtml(c, 'static mini')).join('')}</div>` : ''}
-      <button class="primary big" data-action="draftpick" ${ui.draftSel === null ? 'disabled' : ''}>Vzít kartu</button>
+      ${deckStrip(picked, 'Tvoje vybrané karty')}
+      ${pickerHtml(d.offer, 'draftpick')}
     </div>
     <div id="overlay"></div>`;
+  bindCarousel();
 }
 
 function mountGame() {
@@ -622,12 +652,6 @@ function champBanner(): string {
   return `<span class="eyebrow">Šampionát · závod ${i + 1}/${CHAMP_RACES}</span><b>${esc(t.name)}</b><span>${icon('flag')} ${e.name}: ${e.desc}</span>`;
 }
 
-function offerText(c: Card): string {
-  const spd = c.plus ? `Rychlost ${'+'.repeat(c.plus)} <small>(náhodně ${c.plus === 1 ? '1–4' : '2–8'})</small>` : `Rychlost ${c.value}`;
-  const cost = c.cost ? `<div class="costrow">${icon(c.cost.heat ? 'heat' : 'scrap')} Povinná cena: ${c.cost.heat ? `${c.cost.heat} Heat při odhalení (nezaplatíš-li, karta se nahradí +)` : `Koš ${c.cost.scrap} karty z balíčku`}</div>` : '';
-  return `<div class="spd">${spd}</div>${cost}${abilityRows(c)}`;
-}
-
 function standingsHtml(ch: Champ, highlightRace = true): string {
   const last = ch.history[ch.history.length - 1] ?? [];
   return `<ol class="standings-table">${champStandings(ch)
@@ -664,26 +688,30 @@ function renderChamp() {
     const mine = ch.specials[0] ?? [];
     const full = mine.length >= MAX_SPECIALS;
     const grid = champGrid(ch);
-    body = `
-      <div class="champ-banner">${champBanner()}</div>
-      <header>
-        <div class="eyebrow">Garáž mezi závody</div>
-        <h1>Nová karta do balíčku</h1>
-        <p>Vyber jednu kartu. Můžeš ji přidat${full ? '' : ' (max. ' + MAX_SPECIALS + ' speciálních)'}, nebo ťuknutím na svou starou kartu dole ji tou novou nahradit.</p>
-      </header>
-      <div class="offers">
-        ${ch.offer!.map((c) => `<button class="offer ${ui.champSel === c.id ? 'on' : ''}" data-action="champsel" data-v="${c.id}">
-          <div class="offer-card">${cardHtml(c, 'static big')}</div>
-          <div class="offer-text">${offerText(c)}</div></button>`).join('')}
-      </div>
-      <h4>Tvoje speciální karty <small>${mine.length}/${MAX_SPECIALS}</small></h4>
-      <div class="mine">${mine.map((c) => `<button class="minecard ${ui.champReplace === c.id ? 'on' : ''}" data-action="champreplace" data-v="${c.id}">${cardHtml(c, 'static')}</button>`).join('') || '<span class="note">Zatím žádné.</span>'}</div>
-      <p class="note">Startovní pozice: ${grid.indexOf(0) + 1}. z ${grid.length}.</p>
-      <div class="garage-btns">
-        <button class="secondary" data-action="champskip">Nic nebrat</button>
-        <button class="primary big" data-action="champtake" ${ui.champSel === null || (full && ui.champReplace === null) ? 'disabled' : ''}>
-          ${ui.champReplace !== null ? 'Vyměnit a na start' : full ? 'Vyber kartu k výměně' : 'Přidat a na start'}</button>
-      </div>`;
+    const sel = ch.offer!.find((c) => c.id === ui.champSel);
+    if (!sel) {
+      body = `
+        <div class="champ-banner">${champBanner()}</div>
+        <header>
+          <div class="eyebrow">Garáž mezi závody · startuješ ${grid.indexOf(0) + 1}. z ${grid.length}</div>
+          <h1>Vyber novou kartu</h1>
+        </header>
+        ${deckStrip(mine, `Tvoje speciální karty ${mine.length}/${MAX_SPECIALS}`)}
+        <button class="link center" data-action="champskip">Nic nebrat a jet dál</button>
+        ${pickerHtml(ch.offer!, 'champsel')}`;
+    } else {
+      body = `
+        <div class="champ-banner">${champBanner()}</div>
+        <header>
+          <div class="eyebrow">Garáž · krok 2 ze 2</div>
+          <h1>Kam s novou kartou?</h1>
+        </header>
+        <div class="chosen">${bigCardHtml(sel)}</div>
+        <button class="primary big" data-action="champadd" ${full ? 'disabled' : ''}>${icon('deck')} ${full ? `Balíček je plný (${MAX_SPECIALS})` : 'Přidat do balíčku a na start'}</button>
+        ${mine.length ? `<h4>${full ? 'Vyměň ji za jednu ze svých karet' : 'Nebo ji vyměň za svou starou kartu'}</h4>
+        <div class="swaps">${mine.map((c) => `<button class="swap" data-action="champswap" data-v="${c.id}">${cardHtml(c, 'static')}<span>${icon('salvage')} Vyměnit</span></button>`).join('')}</div>` : ''}
+        <button class="link center" data-action="champback">${icon('close')} Zpět na výběr karty</button>`;
+    }
   } else {
     const top = champStandings(ch);
     const win = top[0].car;
@@ -698,6 +726,7 @@ function renderChamp() {
       <button class="primary big" data-action="newchamp">Hotovo</button>`;
   }
   app.innerHTML = `<div class="draft champ">${body}</div><div id="overlay"></div>`;
+  bindCarousel();
 }
 
 // ---------- Overlaye ----------
@@ -899,18 +928,20 @@ app.addEventListener('click', (ev) => {
       openGarage(champ!);
       store(CHAMP_KEY, champ);
       ui.champSel = null;
-      ui.champReplace = null;
       return renderChamp();
     case 'champsel':
       ui.champSel = Number(v);
       return renderChamp();
-    case 'champreplace':
-      ui.champReplace = ui.champReplace === Number(v) ? null : Number(v);
+    case 'champback':
+      ui.champSel = null;
       return renderChamp();
-    case 'champtake':
+    case 'champadd':
+    case 'champswap':
     case 'champskip': {
       const ch = champ!;
-      champPick(ch, actEl.dataset.action === 'champtake' ? ui.champSel : null, ui.champReplace ?? undefined);
+      const a = actEl.dataset.action;
+      champPick(ch, a === 'champskip' ? null : ui.champSel, a === 'champswap' ? Number(v) : undefined);
+      ui.champSel = null;
       store(CHAMP_KEY, ch);
       state = champRace(ch, randomSeed());
       return startState();
@@ -937,12 +968,9 @@ app.addEventListener('click', (ev) => {
       if (state?.phase === 'draft') return renderDraft();
       return mountGame();
     }
-    case 'draftsel':
-      ui.draftSel = Number(v);
-      return renderDraft();
     case 'draftpick': {
-      if (ui.draftSel === null || !state) return;
-      pickDraft(state, ui.draftSel);
+      if (!state) return;
+      pickDraft(state, Number(v));
       ui.draftSel = null;
       save();
       return state.phase === 'draft' ? renderDraft() : mountGame();

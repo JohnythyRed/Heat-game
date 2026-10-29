@@ -2,7 +2,7 @@
 // a náhodná událost pro každý závod. Stav je čistý JSON (ukládá se vedle rozehraného závodu).
 
 import { aiDraftPick } from './ai';
-import { CHAMP_POINTS, CHAMP_RACES, EVENT_TYPES, TRACKS } from './data';
+import { CHAMP_POINTS, CHAMP_RACES, EVENT_TYPES, LONG_TRACKS, TRACKS } from './data';
 import { carSpecials, cardPower, createGame, makeOffer } from './engine';
 import { shuffle } from './rng';
 import type { Card, CarColor, Carry, EventType, GameState, Personality, Settings } from './types';
@@ -37,7 +37,7 @@ export interface Champ {
 
 export function createChamp(base: Champ['base'], seed: number): Champ {
   const ctx = { rng: seed | 0 };
-  const tracks = shuffle(ctx, TRACKS.map((t) => t.id)).slice(0, CHAMP_RACES);
+  const tracks = shuffle(ctx, (base.length === 'long' ? LONG_TRACKS : TRACKS).map((t) => t.id)).slice(0, CHAMP_RACES);
   const events = shuffle(ctx, [...EVENT_TYPES]).slice(0, CHAMP_RACES);
   return {
     version: 1,

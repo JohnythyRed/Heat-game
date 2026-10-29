@@ -26,7 +26,6 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 6,
     stress: 3,
     rotate: 90,
-    longShape: 'S7 T80/4 S6 T100/4 S9 T80/4 S6 T100/4 S3',
     shape: [
       { straight: 4 },
       { turn: 80, spaces: 4 },
@@ -46,7 +45,6 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 6,
     stress: 3,
     rotate: 90,
-    longShape: 'S9 T45/2 S4 T135/3 S7 T-60/3 S3 T120/3 S8 T120/4 S3',
     shape: [
       { straight: 6 },
       { turn: 45, spaces: 2 },
@@ -68,7 +66,6 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 6,
     stress: 3,
     rotate: 90,
-    longShape: 'S10 T180/4 S6 T-90/3 S3 T90/3 S4 T60/2 S7 T120/3 S8',
     shape: [
       { straight: 7 },
       { turn: 180, spaces: 4 },
@@ -90,7 +87,6 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 7,
     stress: 3,
     rotate: 90,
-    longShape: 'S7 T60/3 T-60/3 S3 T120/3 S5 T90/3 S2 T-90/3 S2 T90/3 S6 T150/4 S3',
     shape: [
       { straight: 4 },
       { turn: 60, spaces: 3 },
@@ -114,7 +110,6 @@ const TRACK_DEFS: TrackDef[] = [
     blurb: 'Osm zatáček mezi domy, šikany a krátké rovinky.',
     heat: 7,
     stress: 4,
-    longShape: 'S5 T90/2 S3 T-45/2 S3 T45/2 S4 T90/2 S6 T90/3 S3 T-90/2 S3 T90/2 S6 T90/3 S3',
     shape: [
       { straight: 4 },
       { turn: 90, spaces: 2 },
@@ -141,7 +136,6 @@ const TRACK_DEFS: TrackDef[] = [
     blurb: 'Serpentiny s vracečkami. Chce to trpělivost.',
     heat: 7,
     stress: 4,
-    longShape: 'S7 T90/3 S4 T150/3 S5 T-150/3 S5 T150/3 S4 T60/2 S6 T60/3 S3',
     shape: [
       { straight: 5 },
       { turn: 90, spaces: 3 },
@@ -157,6 +151,62 @@ const TRACK_DEFS: TrackDef[] = [
       { turn: 60, spaces: 3 },
       { straight: 3 },
     ],
+  },
+];
+
+/** Dlouhé tratě: vlastní mapy, víc zatáček a delší rovinky. */
+const LONG_TRACK_DEFS: TrackDef[] = [
+  {
+    id: 'canyon',
+    name: 'Kaňon',
+    blurb: 'Dlouhé táhlé oblouky podél skal a ostrá zatáčka u mostu.',
+    heat: 7,
+    stress: 3,
+    rotate: 90,
+    shape: parseShape('S8 T70/3 S5 T-40/2 S4 T110/4 S9 T90/3 S3 T-70/3 S5 T130/4 S6 T70/3 S4'),
+  },
+  {
+    id: 'promenade',
+    name: 'Přímořská promenáda',
+    blurb: 'Rychlá rovinka u moře a dvě šikany mezi kavárnami.',
+    heat: 7,
+    stress: 3,
+    rotate: 90,
+    shape: parseShape('S10 T90/3 S3 T-30/2 S2 T30/2 S6 T120/3 S4 T-60/2 S3 T60/2 S7 T90/3 S5 T60/2 S3'),
+  },
+  {
+    id: 'mountain',
+    name: 'Horská smyčka',
+    blurb: 'Vlásenka na vrcholu a klikatý sjezd do údolí.',
+    heat: 7,
+    stress: 4,
+    rotate: 90,
+    shape: parseShape('S7 T180/4 S5 T-120/3 S4 T120/3 S6 T90/3 S3 T-90/3 S3 T90/3 S7 T90/3 S3'),
+  },
+  {
+    id: 'industry',
+    name: 'Průmyslová zóna',
+    blurb: 'Devět pravoúhlých zatáček mezi halami. Brzdy budou žhavé.',
+    heat: 8,
+    stress: 4,
+    shape: parseShape('S6 T90/2 S4 T90/2 S3 T-90/2 S4 T90/2 S5 T45/2 S3 T45/2 S6 T90/2 S3 T-90/2 S3 T90/2 S4'),
+  },
+  {
+    id: 'speedway',
+    name: 'Velký speedway',
+    blurb: 'Obří rovinky, vnitřní okruh a vracečka na konci.',
+    heat: 6,
+    stress: 3,
+    shape: parseShape('S12 T90/4 S4 T90/4 S5 T-60/3 S3 T150/4 S5 T-90/3 S4 T180/5 S10'),
+  },
+  {
+    id: 'island',
+    name: 'Ostrovní okruh',
+    blurb: 'Kolem celého ostrova, ostrá zatáčka u přístavu.',
+    heat: 7,
+    stress: 3,
+    rotate: 90,
+    shape: parseShape('S9 T60/2 S4 T60/2 S4 T-90/3 S3 T120/3 S6 T150/4 S5 T60/3 S6'),
   },
 ];
 
@@ -177,26 +227,26 @@ export function parseShape(text: string): TrackSegment[] {
     });
 }
 
-/** Dlouhá varianta má delší rovinky a o 1 přísnější zatáčky (≈22–36 tahů). */
+/** Dlouhé tratě mají o 1 přísnější zatáčky (≈28–36 tahů). */
 export function buildTrack(def: TrackDef, variant: RaceLength = 'short'): Track {
-  const shape = variant === 'long' ? parseShape(def.longShape) : def.shape;
   let space = 0;
   const corners: Corner[] = [];
-  for (const seg of shape) {
+  for (const seg of def.shape) {
     if ('straight' in seg) {
       space += seg.straight;
       continue;
     }
     if (seg.corner !== false) {
-      corners.push({ space: space + Math.ceil(seg.spaces / 2) - 1, limit: seg.limit ?? Math.max(2, cornerLimit(seg.turn, seg.spaces) - (variant === 'long' ? 1 : 0)) });
+      const limit = seg.limit ?? Math.max(2, cornerLimit(seg.turn, seg.spaces) - (variant === 'long' ? 1 : 0));
+      corners.push({ space: space + Math.ceil(seg.spaces / 2) - 1, limit });
     }
     space += seg.spaces;
   }
-  return { ...def, shape, variant, length: space, laps: LAPS, corners };
+  return { ...def, variant, length: space, laps: LAPS, corners };
 }
 
 export const TRACKS: Track[] = TRACK_DEFS.map((d) => buildTrack(d));
-export const LONG_TRACKS: Track[] = TRACK_DEFS.map((d) => buildTrack(d, 'long'));
+export const LONG_TRACKS: Track[] = LONG_TRACK_DEFS.map((d) => buildTrack(d, 'long'));
 
 export function getTrack(id: string, variant: RaceLength = 'short'): Track {
   const list = variant === 'long' ? LONG_TRACKS : TRACKS;
