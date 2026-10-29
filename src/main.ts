@@ -93,6 +93,8 @@ interface Prefs {
   botBonus: number;
   playerColor: CarColor;
   fast: boolean;
+  /** Rozložení: automaticky, telefon, nebo vnější displej Razr (téměř čtverec s fotoaparáty dole). */
+  layout: 'auto' | 'phone' | 'cover';
   garage: boolean;
   length: RaceLength;
   mode: 'race' | 'champ';
@@ -106,6 +108,7 @@ const prefs: Prefs = {
   botBonus: 0,
   playerColor: 'red',
   fast: false,
+  layout: 'auto',
   garage: true,
   length: 'short',
   mode: 'race',
@@ -243,6 +246,13 @@ function renderSetup() {
           ${COLORS.map((c) => `<button class="carpick ${prefs.playerColor === c ? 'on' : ''}" data-action="color" data-v="${c}" aria-label="${COLOR_NAMES[c]}">
             <svg viewBox="-0.55 -0.35 1.1 0.7">${carSvg(c)}</svg></button>`).join('')}
         </div>
+      </section>
+      <section>
+        <h2>Displej</h2>
+        <div class="seg three">
+          ${(['auto', 'phone', 'cover'] as Prefs['layout'][]).map((l) => `<button class="${prefs.layout === l ? 'on' : ''}" data-action="layout" data-v="${l}">${{ auto: 'Automaticky', phone: 'Telefon', cover: 'Razr venku' }[l]}</button>`).join('')}
+        </div>
+        <p class="note">„Razr venku“ je rozložení pro malý vnější displej Motorola Razr: ovládání se vyhne fotoaparátům.</p>
       </section>
       <div class="setup-foot">
         <button class="link" data-action="help">${icon('info')} Jak se hraje</button>
@@ -610,10 +620,12 @@ function renderPanel() {
     if (t.scrapLeft) actions.push(`<button class="act" data-action="react" data-v="scrap" ${canScrap(s) ? '' : 'disabled'}>${icon('scrap')}<span>Koš<small>${t.scrapLeft} z balíčku</small></span></button>`);
     actions.push(`<button class="act slip" data-action="react" data-v="slipstream" ${slip ? '' : 'disabled'}>${icon(t.slipCount ? 'doubleSlip' : 'slipBoost')}<span>${t.slipCount ? 'Předjet znovu' : 'Předjetí'}<small>+${slen} pole${t.slipMax > 1 ? ` · ${t.slipMax - t.slipCount}×` : ''}</small></span></button>`);
     panel.innerHTML = `
-      <div class="sheet-title"><span>Rychlost</span><b class="${pop}">${t.speed}</b>${t.adrenaline ? '<span class="tag adr">Adrenalin</span>' : ''}${t.slipCount ? '<span class="tag">po předjetí</span>' : ''}</div>
-      <div class="preview">
-        ${cornersHtml(t.startPos, me.pos, t.speed, heat, '', t.limitBonus) || '<div class="hint">V tomhle tahu žádná zatáčka.</div>'}
-        ${slip ? cornersHtml(t.startPos, me.pos + slen, t.speed, heat, '<span class="lbl">s předjetím:</span>', t.limitBonus) : ''}
+      <div class="info">
+        <div class="sheet-title"><span>Rychlost</span><b class="${pop}">${t.speed}</b>${t.adrenaline ? '<span class="tag adr">Adrenalin</span>' : ''}${t.slipCount ? '<span class="tag">po předjetí</span>' : ''}</div>
+        <div class="preview">
+          ${cornersHtml(t.startPos, me.pos, t.speed, heat, '', t.limitBonus) || '<div class="hint">V tomhle tahu žádná zatáčka.</div>'}
+          ${slip ? cornersHtml(t.startPos, me.pos + slen, t.speed, heat, '<span class="lbl">s předjetím:</span>', t.limitBonus) : ''}
+        </div>
       </div>
       <div class="actions">${actions.join('')}</div>
       ${handHtml(p.hand, 'view')}
@@ -638,7 +650,7 @@ function renderPanel() {
   panel.innerHTML = `
     <div class="sheet-title wait">${active && !active.isHuman ? `<i class="dot" style="--c:${CAR_FILL[active.color]}"></i> Jede ${esc(active.name)}…` : 'Vyhodnocuji…'}</div>
     ${handHtml(p.hand, 'view')}
-    <button class="secondary" data-action="fast">${icon('ff')} ${prefs.fast ? 'Normální rychlost' : 'Zrychlit'}</button>`;
+    <button class="secondary go" data-action="fast">${icon('ff')} ${prefs.fast ? 'Normální rychlost' : 'Zrychlit'}</button>`;
 }
 
 // ---------- Šampionát ----------
@@ -798,6 +810,7 @@ function renderOverlay() {
       <div class="menu-btns">
         <button class="secondary" data-action="help">${icon('info')} Jak se hraje</button>
         <button class="secondary" data-action="fast">${icon('ff')} ${prefs.fast ? 'Animace: normální' : 'Animace: rychlé'}</button>
+        <button class="secondary" data-action="layoutcycle">${icon('fit')} Displej: ${{ auto: 'automaticky', phone: 'telefon', cover: 'Razr venku' }[prefs.layout]}</button>
         <button class="secondary danger" data-action="quit">${ui.confirmQuit ? 'Opravdu ukončit? Ťukni znovu' : champ ? 'Ukončit šampionát' : 'Ukončit závod'}</button>
       </div>`, 'menu');
   } else if (ui.overlay === 'help') {
@@ -1015,6 +1028,19 @@ app.addEventListener('click', (ev) => {
       return view?.follow();
     case 'fit':
       return view?.fit();
+    case 'layout':
+      prefs.layout = v as Prefs['layout'];
+      store(PREFS_KEY, prefs);
+      applyLayout();
+      return renderSetupKeepScroll();
+    case 'layoutcycle': {
+      const order: Prefs['layout'][] = ['auto', 'phone', 'cover'];
+      prefs.layout = order[(order.indexOf(prefs.layout) + 1) % order.length];
+      store(PREFS_KEY, prefs);
+      applyLayout();
+      renderOverlay();
+      return render();
+    }
     case 'fast':
       prefs.fast = !prefs.fast;
       store(PREFS_KEY, prefs);
@@ -1092,5 +1118,27 @@ function onCard(id: number) {
   showInfo(cardDetail(card));
 }
 
+/**
+ * Vnější displej Razru: skoro čtvercový a nízký. Automaticky ho poznáme podle poměru stran
+ * a výšky okna; jde i vynutit v nastavení.
+ */
+function isCoverScreen(): boolean {
+  if (prefs.layout !== 'auto') return prefs.layout === 'cover';
+  const w = window.innerWidth;
+  const h = window.innerHeight;
+  return h < 640 && w / h > 0.72 && w / h < 1.4 && Math.min(w, h) < 520;
+}
+
+function applyLayout() {
+  document.documentElement.classList.toggle('cover', isCoverScreen());
+}
+
+window.addEventListener('resize', () => {
+  const before = document.documentElement.classList.contains('cover');
+  applyLayout();
+  if (before !== document.documentElement.classList.contains('cover') && state && view) render();
+});
+
+applyLayout();
 installIcons();
 renderSetup();

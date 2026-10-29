@@ -2430,3 +2430,385 @@ h4 {
 .pick-foot .pickbtn {
   width: 100%;
 }
+
+/* ---------- Vnější displej Motorola Razr ----------
+   Skoro čtverec (~4"), dva fotoaparáty dole uprostřed vpravo. Rozložení je mřížka:
+   nahoře mapa, pod ní karty přes celou šířku, dole vlevo od fotoaparátů řazení
+   a hlavní tlačítko, vpravo vedle fotoaparátů palubní deska. Pásmo fotoaparátů
+   (--cam-from až --cam-to šířky, --cam-h výšky) zůstává prázdné. */
+html.cover {
+  --cam-from: 44%;
+  --cam-to: 76%;
+  --cam-h: clamp(96px, 24.5vh, 132px);
+  --card-w: min(12.4vw, 54px);
+  font-size: 14px;
+}
+
+.cover #app {
+  max-width: none;
+}
+
+.cover .game {
+  display: grid;
+  grid-template-columns: var(--cam-from) calc(var(--cam-to) - var(--cam-from)) 1fr;
+  grid-template-rows: auto minmax(0, 1fr) auto auto calc(var(--cam-h) * 0.46) calc(var(--cam-h) * 0.54);
+  grid-template-areas:
+    'top top top'
+    'map map map'
+    'prev prev prev'
+    'hand hand hand'
+    'shift cam dash'
+    'go cam dash';
+  column-gap: 0;
+}
+
+.cover .topbar {
+  grid-area: top;
+  padding: 0 6px 0 0;
+}
+
+.cover .topbar .icon {
+  width: 36px;
+  height: 34px;
+}
+
+.cover .tb-item small {
+  font-size: 8px;
+  margin-bottom: 0;
+}
+
+.cover .tb-item b {
+  font-size: 17px;
+}
+
+.cover .tb-item b i {
+  font-size: 11px;
+}
+
+.cover .standings {
+  display: none;
+}
+
+.cover .trackwrap {
+  grid-area: map;
+  min-height: 0;
+}
+
+.cover .hud {
+  top: 5px;
+  left: 5px;
+  right: 46px;
+  gap: 4px;
+}
+
+.cover .hud-chip {
+  min-height: 26px;
+  font-size: 11px;
+  padding: 2px 8px 2px 2px;
+  gap: 4px;
+}
+
+.cover .hud-chip .sign {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+  font-size: 11px;
+}
+
+.cover .trackbtns {
+  top: 5px;
+  right: 5px;
+  gap: 5px;
+}
+
+.cover .trackbtns button {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+}
+
+.cover .trackbtns button .ic {
+  width: 18px;
+  height: 18px;
+}
+
+.cover .pininfo {
+  bottom: 4px;
+}
+
+/* Panel se rozpustí do mřížky hry. */
+.cover .panel,
+.cover .planrow {
+  display: contents;
+}
+
+.cover .preview,
+.cover .info,
+.cover .panel > .sheet-title,
+.cover .error {
+  grid-area: prev;
+  padding: 4px 8px 0;
+  background: var(--bg2);
+  min-height: 0;
+}
+
+.cover .info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.cover .info .preview {
+  padding: 0;
+  background: none;
+}
+
+.cover .sheet-title {
+  min-height: 24px;
+  font-size: 13px;
+}
+
+.cover .sheet-title b {
+  font-size: 24px;
+}
+
+.cover .speed {
+  font-size: 13px;
+}
+
+.cover .speed b {
+  font-size: 22px;
+}
+
+.cover .preview {
+  flex-direction: row;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
+  font-size: 12px;
+}
+
+.cover .hint,
+.cover .warn {
+  font-size: 12px;
+}
+
+.cover .hand {
+  grid-area: hand;
+  background: var(--bg2);
+  padding: 8px 4px 6px;
+  min-height: calc(var(--card-w) * 1.42 + 14px);
+  gap: 3px;
+}
+
+.cover .card .lbl {
+  font-size: 7px;
+}
+
+.cover .shifter {
+  grid-area: shift;
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 1fr;
+  gap: 4px;
+  padding: 4px;
+  margin: 4px 0 0 6px;
+  border-radius: 10px;
+  background: var(--bg3);
+}
+
+.cover .gearbtn {
+  font-size: 18px;
+  border-radius: 8px;
+  min-height: 0;
+}
+
+.cover .gearbtn i {
+  top: -5px;
+  right: -3px;
+  font-size: 9px;
+}
+
+.cover .actions {
+  grid-area: shift;
+  display: flex;
+  gap: 4px;
+  overflow-x: auto;
+  margin: 4px 0 0 6px;
+  scrollbar-width: none;
+}
+
+.cover .act {
+  flex: 0 0 auto;
+  min-width: 76px;
+  min-height: 0;
+  padding: 4px 6px;
+  font-size: 13px;
+  gap: 4px;
+  border-radius: 10px;
+}
+
+.cover .act > .ic {
+  width: 18px;
+  height: 18px;
+}
+
+.cover .act small {
+  font-size: 10px;
+}
+
+.cover .panel .go,
+.cover .panel > .secondary {
+  grid-area: go;
+  margin: 6px 0 6px 6px;
+  min-height: 0;
+  width: auto;
+  font-size: 16px;
+  padding: 4px 8px;
+  border-radius: 12px;
+}
+
+.cover .dash {
+  grid-area: dash;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  grid-auto-rows: 1fr;
+  gap: 3px;
+  padding: 4px 6px 6px 3px;
+  border: none;
+  background: var(--bg);
+}
+
+.cover .gauge {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: 2px;
+  border-radius: 8px;
+}
+
+.cover .gauge small {
+  font-size: 7px;
+}
+
+.cover .gauge b {
+  font-size: 15px;
+  justify-content: center;
+}
+
+.cover .gauge b .ic {
+  width: 12px;
+  height: 12px;
+}
+
+.cover .gauge.engine {
+  display: flex;
+  text-align: center;
+}
+
+.cover .pips {
+  display: none;
+}
+
+/* Pásmo fotoaparátů zůstane volné; jemně ho naznačíme, ať je jasné proč. */
+.cover .game::after {
+  content: '';
+  grid-area: 5 / 2 / 7 / 3;
+  background: radial-gradient(circle at 50% 55%, rgba(255, 255, 255, 0.03), transparent 70%), var(--bg);
+}
+
+.cover .results {
+  grid-column: 1 / -1;
+  grid-row: 3 / -1;
+  overflow-y: auto;
+  padding: 6px 8px var(--cam-h);
+  background: var(--bg2);
+}
+
+.cover .results .primary {
+  position: sticky;
+  bottom: calc(-1 * var(--cam-h) + 8px);
+  width: var(--cam-from);
+}
+
+.cover .podium .step svg {
+  width: 44px;
+  height: 28px;
+}
+
+.cover .podium .s1 {
+  min-height: 96px;
+}
+
+.cover .podium .s2 {
+  min-height: 82px;
+}
+
+.cover .podium .s3 {
+  min-height: 72px;
+}
+
+/* Šuplíky se v Razr režimu otevírají shora, aby text nebyl pod fotoaparáty. */
+.cover .overlay {
+  align-items: flex-start;
+}
+
+.cover .drawer {
+  max-height: 78%;
+  border-radius: 0 0 20px 20px;
+  border-top: none;
+  border-bottom: 1px solid var(--line);
+  padding-bottom: 14px;
+}
+
+.cover .grab {
+  display: none;
+}
+
+/* Stránky s posouváním: prostor dole, ať jde poslední obsah vyjet nad fotoaparáty. */
+.cover .setup,
+.cover .draft {
+  padding-bottom: var(--cam-h);
+  gap: 14px;
+}
+
+.cover .logo .heat {
+  font-size: 44px;
+}
+
+.cover .hero-thumb {
+  height: 84px;
+}
+
+.cover .setup-foot .primary,
+.cover .draft > .primary {
+  width: var(--cam-from);
+  min-width: 160px;
+}
+
+.cover .pick-foot {
+  /* Vlevo dole vedle fotoaparátů, pořád na očích. */
+  position: fixed;
+  left: 0;
+  bottom: 0;
+  width: var(--cam-from);
+  margin: 0;
+  padding: 8px 8px calc(8px + env(safe-area-inset-bottom, 0px));
+  background: var(--bg);
+  border-top-right-radius: 16px;
+  box-shadow: 0 -6px 18px rgba(0, 0, 0, 0.5);
+}
+
+.cover .pick-foot .pickbtn {
+  font-size: 15px;
+  min-height: 46px;
+  padding: 6px 8px;
+}
+
+.cover .slide {
+  flex-basis: min(76vw, 320px);
+}
+
+.cover .bc-abil li small {
+  font-size: 11.5px;
+}
