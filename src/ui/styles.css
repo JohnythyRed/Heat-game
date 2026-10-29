@@ -12,6 +12,10 @@
   --bad: #ff3d3d;
   --heat: #ff6d00;
   --card-w: min(12.6vw, 64px);
+  color-scheme: dark;
+  /* Okraje kvůli výřezu/systémovým lištám telefonu (stejně jako skeleton claude.ai artefaktu). */
+  padding-top: env(safe-area-inset-top, 0px);
+  padding-bottom: env(safe-area-inset-bottom, 0px);
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   color: var(--text);
   background: var(--bg);
@@ -46,7 +50,7 @@ button:disabled {
 }
 
 #app {
-  height: 100dvh;
+  height: 100%;
   max-width: 560px;
   margin: 0 auto;
 }
@@ -56,7 +60,7 @@ button:disabled {
 .setup {
   height: 100%;
   overflow-y: auto;
-  padding: calc(16px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom));
+  padding: 16px 16px 24px;
   display: flex;
   flex-direction: column;
   gap: 18px;
@@ -207,7 +211,6 @@ button:disabled {
   height: 100%;
   display: flex;
   flex-direction: column;
-  padding-top: env(safe-area-inset-top);
 }
 
 .topbar {
@@ -406,7 +409,7 @@ button:disabled {
 .panel {
   flex: 0 0 auto;
   background: var(--bg2);
-  padding: 8px 8px calc(10px + env(safe-area-inset-bottom));
+  padding: 8px 8px 10px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -689,12 +692,13 @@ button:disabled {
   align-items: flex-end;
   justify-content: center;
   z-index: 10;
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .drawer {
   width: 100%;
   max-width: 560px;
-  max-height: 80dvh;
+  max-height: 80%;
   overflow-y: auto;
   background: var(--bg2);
   border-radius: 18px 18px 0 0;

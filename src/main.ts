@@ -40,6 +40,7 @@ const ui = {
   selected: [] as number[],
   discardSel: [] as number[],
   overlay: null as null | 'log' | 'menu' | 'help',
+  confirmQuit: false,
   error: '',
 };
 
@@ -393,7 +394,7 @@ function renderOverlay() {
     o.innerHTML = `<div class="overlay" data-action="close"><div class="drawer menu" data-stop>
       <button class="secondary" data-action="help">Jak se hraje</button>
       <button class="secondary" data-action="fast">${prefs.fast ? 'Animace: normální' : 'Animace: rychlé'}</button>
-      <button class="secondary danger" data-action="quit">Ukončit závod</button>
+      <button class="secondary danger" data-action="quit">${ui.confirmQuit ? 'Opravdu ukončit? Ťukni znovu' : 'Ukončit závod'}</button>
       <button class="primary" data-action="close">Zpět do hry</button>
     </div></div>`;
   } else if (ui.overlay === 'help') {
@@ -465,12 +466,18 @@ app.addEventListener('click', (ev) => {
       return state ? renderOverlay() : renderSetup();
     case 'menu':
       ui.overlay = 'menu';
+      ui.confirmQuit = false;
       return renderOverlay();
     case 'log':
       ui.overlay = 'log';
       return renderOverlay();
     case 'quit':
-      if (!confirm('Opravdu ukončit závod?')) return;
+      // confirm() v artefaktu nefunguje – potvrzení druhým ťuknutím.
+      if (!ui.confirmQuit) {
+        ui.confirmQuit = true;
+        return renderOverlay();
+      }
+      ui.confirmQuit = false;
       store(SAVE_KEY, null);
       ui.overlay = null;
       return renderSetup();

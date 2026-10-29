@@ -205,9 +205,9 @@ function beginRound(state: GameState) {
   state.turnOrder = raceOrder(state).map((c) => c.id);
   state.turnIdx = 0;
   state.legendCard = undefined;
-  // Adrenalin: poslední auto (při 5+ startujících autech poslední dvě).
+  // Adrenalin: poslední auto (při 5+ startujících autech poslední dvě), ne v prvním tahu.
   const n = state.cars.length >= 5 ? 2 : 1;
-  state.adrenalineIds = state.turnOrder.slice(-n);
+  state.adrenalineIds = state.round === 1 ? [] : state.turnOrder.slice(-n);
   for (const c of activeCars(state)) if (c.player) c.player.plan = undefined;
   state.phase = activeCars(state).some((c) => c.isHuman) ? 'plan' : 'resolve';
 }

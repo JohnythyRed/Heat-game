@@ -67,6 +67,24 @@ describe('setup', () => {
   });
 });
 
+describe('adrenalin', () => {
+  it('v prvním tahu nikdo, pak poslední auta', () => {
+    const s = createGame(settings({ bots: 5 }));
+    expect(s.adrenalineIds).toEqual([]);
+    let guard = 0;
+    while (s.round === 1 && guard++ < 100) {
+      if (s.phase === 'plan') {
+        const p = humanCar(s).player!;
+        submitPlan(s, 0, 1, [p.hand.filter(isPlayable)[0].id]);
+      } else if (s.pending?.type === 'react') react(s, 'continue');
+      else if (s.pending?.type === 'discard') discardCards(s, []);
+      else advance(s);
+    }
+    expect(s.round).toBe(2);
+    expect(s.adrenalineIds).toEqual(s.turnOrder.slice(-2));
+  });
+});
+
 describe('řazení a hraní karet', () => {
   it('±2 stojí Heat, ±3 nejde', () => {
     const s = createGame(settings());
