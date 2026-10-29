@@ -87,12 +87,11 @@ const ui = {
   champSel: null as number | null,
 };
 
-const LAYOUTS = ['auto', 'phone', 'compact', 'cover'] as const;
+const LAYOUTS = ['auto', 'phone', 'compact'] as const;
 const LAYOUT_NAMES: Record<(typeof LAYOUTS)[number], string> = {
   auto: 'Automaticky',
   phone: 'Telefon',
-  compact: 'Razr: malé okno',
-  cover: 'Razr: celý displej',
+  compact: 'Razr venku',
 };
 
 interface Prefs {
@@ -101,11 +100,8 @@ interface Prefs {
   botBonus: number;
   playerColor: CarColor;
   fast: boolean;
-  /**
-   * Rozložení: automaticky, telefon, malé široké okno (vnější displej Razr – aplikace dostane okno
-   * nad fotoaparáty), nebo celý vnější displej i s pásmem fotoaparátů.
-   */
-  layout: 'auto' | 'phone' | 'compact' | 'cover';
+  /** Rozložení: automaticky, telefon, nebo malé široké okno (vnější displej Razr nad fotoaparáty). */
+  layout: 'auto' | 'phone' | 'compact';
   garage: boolean;
   length: RaceLength;
   mode: 'race' | 'champ';
@@ -127,7 +123,8 @@ const prefs: Prefs = {
   weather: true,
   ...load<Partial<Prefs>>(PREFS_KEY),
 };
-if (!TRACKS.some((t) => t.id === prefs.trackId)) prefs.trackId = TRACKS[0].id;
+if (!TRACKS.some((t) => t.id === prefs.trackId) && !LONG_TRACKS.some((t) => t.id === prefs.trackId)) prefs.trackId = TRACKS[0].id;
+if (!(LAYOUTS as readonly string[]).includes(prefs.layout)) prefs.layout = 'compact';
 
 function load<T>(key: string): T | null {
   try {
@@ -260,10 +257,10 @@ function renderSetup() {
       </section>
       <section>
         <h2>Displej</h2>
-        <div class="seg two">
+        <div class="seg three">
           ${LAYOUTS.map((l) => `<button class="${prefs.layout === l ? 'on' : ''}" data-action="layout" data-v="${l}">${LAYOUT_NAMES[l]}</button>`).join('')}
         </div>
-        <p class="note">Na vnějším displeji Razru se rozložení přepne samo. „Malé okno“ je pro hraní nad fotoaparáty, „Celý displej“ počítá s fotoaparáty uvnitř obrazovky.</p>
+        <p class="note">Na vnějším displeji Razru se hra přepne do malého okna sama; kdyby ne, zvol „Razr venku“.</p>
       </section>
       <div class="setup-foot">
         <button class="link" data-action="help">${icon('info')} Jak se hraje</button>
@@ -1129,25 +1126,19 @@ function onCard(id: number) {
 }
 
 /**
- * Rozložení podle okna. Na vnějším displeji Razru dostane aplikace nízké široké okno nad
- * fotoaparáty (≈415×300 bodů) → „compact“. Celý téměř čtvercový displej i s fotoaparáty → „cover“.
+ * Malé široké okno (vnější displej Razru dává aplikaci okno nad fotoaparáty, ≈415×300 bodů)
+ * → rozložení „compact“: mapa vlevo, ovládání vpravo, karty dole.
  */
-function layoutClass(): 'compact' | 'cover' | '' {
-  if (prefs.layout === 'phone') return '';
-  if (prefs.layout !== 'auto') return prefs.layout;
-  const w = window.innerWidth;
-  const h = window.innerHeight;
-  if (h < 470 && w / h >= 1.1) return 'compact';
-  if (h < 640 && w / h > 0.72 && w / h < 1.1 && Math.min(w, h) < 520) return 'cover';
-  return '';
+function isCompact(): boolean {
+  if (prefs.layout !== 'auto') return prefs.layout === 'compact';
+  return window.innerHeight < 470 && window.innerWidth / window.innerHeight >= 1.1;
 }
 
 function applyLayout(): boolean {
   const root = document.documentElement;
-  const cls = layoutClass();
-  const changed = root.classList.contains('compact') !== (cls === 'compact') || root.classList.contains('cover') !== (cls === 'cover');
-  root.classList.toggle('compact', cls === 'compact');
-  root.classList.toggle('cover', cls === 'cover');
+  const compact = isCompact();
+  const changed = root.classList.contains('compact') !== compact;
+  root.classList.toggle('compact', compact);
   return changed;
 }
 
