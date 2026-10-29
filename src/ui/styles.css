@@ -2812,3 +2812,467 @@ html.cover {
 .cover .bc-abil li small {
   font-size: 11.5px;
 }
+
+/* ---------- Malé široké okno (vnější displej Razr, ≈415×300 bodů) ----------
+   Vlevo mapa přes celou výšku, vpravo stav a ovládání, dole karty přes celou šířku. */
+html.compact {
+  --card-w: min(12.6vw, 50px);
+  font-size: 13px;
+}
+
+.compact #app {
+  max-width: none;
+}
+
+.compact .game {
+  display: grid;
+  grid-template-columns: 47% 53%;
+  grid-template-rows: auto auto minmax(0, 1fr) auto auto;
+  grid-template-areas:
+    'map top'
+    'map dash'
+    'map prev'
+    'map shift'
+    'hand hand';
+}
+
+.compact .trackwrap {
+  grid-area: map;
+  min-height: 0;
+}
+
+.compact .topbar {
+  grid-area: top;
+  padding: 0 4px 0 0;
+  gap: 0;
+}
+
+.compact .topbar .icon {
+  width: 32px;
+  height: 30px;
+}
+
+.compact .topbar .icon .ic {
+  width: 20px;
+  height: 20px;
+}
+
+.compact .tb-item small {
+  font-size: 7px;
+  margin: 0;
+}
+
+.compact .tb-item b {
+  font-size: 15px;
+}
+
+.compact .tb-item b i {
+  font-size: 10px;
+}
+
+.compact .standings {
+  display: none;
+}
+
+.compact .dash {
+  grid-area: dash;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 3px;
+  padding: 3px 4px;
+  border-top: none;
+}
+
+.compact .gauge {
+  padding: 1px 2px 2px;
+  border-radius: 7px;
+}
+
+.compact .gauge small {
+  font-size: 7px;
+}
+
+.compact .gauge b {
+  font-size: 14px;
+}
+
+.compact .gauge b .ic {
+  width: 11px;
+  height: 11px;
+}
+
+.compact .gauge.engine {
+  display: block;
+  text-align: center;
+}
+
+.compact .pips {
+  display: none;
+}
+
+/* HUD na malé mapě: jen zatáčka a tlačítka, úsek a počasí najdeš v menu. */
+.compact .hud {
+  top: 4px;
+  left: 4px;
+  right: 40px;
+}
+
+.compact .hud-chip {
+  min-height: 24px;
+  font-size: 11px;
+  padding: 1px 7px 1px 2px;
+  gap: 3px;
+}
+
+.compact .hud-chip[style] {
+  display: none;
+}
+
+.compact .hud-chip .sign {
+  width: 20px;
+  height: 20px;
+  border-width: 2px;
+  font-size: 11px;
+}
+
+.compact .trackbtns {
+  top: 4px;
+  right: 4px;
+  gap: 4px;
+}
+
+.compact .trackbtns button {
+  width: 32px;
+  height: 32px;
+  border-radius: 9px;
+}
+
+.compact .trackbtns button .ic {
+  width: 17px;
+  height: 17px;
+}
+
+.compact .pininfo {
+  bottom: 3px;
+  left: 3px;
+  right: 3px;
+}
+
+.compact .pininfo .hud-chip {
+  font-size: 10px;
+}
+
+/* Panel se rozpustí do mřížky. */
+.compact .panel,
+.compact .planrow {
+  display: contents;
+}
+
+.compact .preview,
+.compact .info,
+.compact .panel > .sheet-title,
+.compact .error {
+  grid-area: prev;
+  padding: 3px 6px;
+  background: var(--bg2);
+  min-height: 0;
+  overflow-y: auto;
+  align-self: stretch;
+}
+
+.compact .info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.compact .info .preview {
+  padding: 0;
+  background: none;
+}
+
+.compact .sheet-title {
+  min-height: 0;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.compact .sheet-title b {
+  font-size: 20px;
+}
+
+.compact .speed {
+  font-size: 12px;
+}
+
+.compact .speed b {
+  font-size: 19px;
+}
+
+.compact .hint,
+.compact .warn {
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.compact .cz {
+  font-size: 11px;
+}
+
+.compact .cz .sign {
+  width: 17px;
+  height: 17px;
+  font-size: 10px;
+}
+
+/* Řazení / akce a hlavní tlačítko vedle sebe pod náhledem. */
+.compact .shifter,
+.compact .actions {
+  grid-area: shift;
+  margin: 0 92px 4px 4px;
+}
+
+.compact .shifter {
+  grid-template-columns: repeat(4, 1fr);
+  grid-auto-rows: 36px;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 9px;
+}
+
+.compact .gearbtn {
+  font-size: 17px;
+  border-radius: 7px;
+}
+
+.compact .gearbtn i {
+  top: -5px;
+  right: -3px;
+  font-size: 8px;
+}
+
+.compact .actions {
+  display: flex;
+  gap: 3px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.compact .act {
+  flex: 0 0 auto;
+  min-width: 62px;
+  min-height: 42px;
+  padding: 3px 5px;
+  font-size: 12px;
+  gap: 3px;
+  border-radius: 9px;
+}
+
+.compact .act > .ic {
+  width: 16px;
+  height: 16px;
+}
+
+.compact .act small {
+  font-size: 9px;
+}
+
+.compact .panel .go,
+.compact .panel > .secondary {
+  grid-area: shift;
+  justify-self: end;
+  align-self: stretch;
+  width: 86px;
+  min-height: 0;
+  margin: 0 4px 4px 0;
+  padding: 2px 4px;
+  font-size: 13px;
+  line-height: 1.05;
+  border-radius: 10px;
+  white-space: normal;
+}
+
+.compact .panel .go .ic {
+  display: none;
+}
+
+.compact .hand {
+  grid-area: hand;
+  background: var(--bg2);
+  border-top: 1px solid var(--line);
+  padding: 7px 4px 4px;
+  gap: 3px;
+  min-height: calc(var(--card-w) * 1.42 + 11px);
+}
+
+.compact .card .lbl,
+.compact .card .corner-v {
+  display: none;
+}
+
+.compact .card.selected {
+  transform: translateY(-5px);
+}
+
+.compact .results {
+  grid-column: 2;
+  grid-row: 1 / -1;
+  overflow-y: auto;
+  padding: 6px;
+  background: var(--bg2);
+  z-index: 1;
+}
+
+.compact .results h2 {
+  font-size: 20px;
+}
+
+.compact .podium .step svg {
+  width: 36px;
+  height: 22px;
+}
+
+.compact .podium .step b {
+  font-size: 20px;
+}
+
+.compact .podium .s1 {
+  min-height: 74px;
+}
+
+.compact .podium .s2 {
+  min-height: 64px;
+}
+
+.compact .podium .s3 {
+  min-height: 56px;
+}
+
+.compact .drawer {
+  max-height: 94%;
+}
+
+/* Stránky mimo závod */
+.compact .setup,
+.compact .draft {
+  gap: 12px;
+  padding-block: 8px 0;
+}
+
+.compact .hero {
+  padding: 8px 12px;
+}
+
+.compact .logo .heat {
+  font-size: 38px;
+}
+
+.compact .hero-thumb {
+  height: 70px;
+}
+
+.compact .trackcard .thumb {
+  height: 64px;
+}
+
+.compact .draft h1 {
+  font-size: 20px;
+}
+
+.compact .steps i {
+  width: 24px;
+  height: 24px;
+  font-size: 12px;
+}
+
+.compact .champ-banner {
+  padding: 6px 10px;
+  margin: 0;
+}
+
+.compact .champ-banner b {
+  font-size: 16px;
+}
+
+.compact .carousel {
+  padding-inline: 4vw;
+}
+
+.compact .slide {
+  flex-basis: min(72vw, 330px);
+}
+
+.compact .bigcard {
+  padding: 8px 10px 0;
+  gap: 6px;
+}
+
+.compact .bc-speed {
+  width: 40px;
+  height: 40px;
+  font-size: 28px;
+  border-radius: 10px;
+}
+
+.compact .bc-abil li {
+  font-size: 14px;
+  padding: 4px 8px 4px 4px;
+  grid-template-columns: 26px 1fr auto;
+}
+
+.compact .bc-abil li .ic {
+  width: 26px;
+  height: 26px;
+  padding: 4px;
+}
+
+.compact .bc-abil li b {
+  font-size: 20px;
+}
+
+.compact .bc-abil li small {
+  font-size: 11px;
+}
+
+.compact .pick-hint {
+  display: none;
+}
+
+.compact .pick-foot {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 16px calc(6px + env(safe-area-inset-bottom, 0px));
+}
+
+.compact .pick-foot .pickbtn {
+  min-height: 40px;
+  font-size: 15px;
+  padding: 4px 10px;
+}
+
+.compact .deckstrip {
+  flex-direction: row;
+  align-items: center;
+  padding: 6px 10px;
+}
+
+.compact .actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  overflow: visible;
+  margin-right: 84px;
+}
+
+.compact .act {
+  min-width: 0;
+  min-height: 38px;
+}
+
+.compact .act > .ic {
+  display: none;
+}
+
+.compact .panel .go,
+.compact .panel > .secondary {
+  width: 78px;
+}

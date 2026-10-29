@@ -417,7 +417,9 @@ export class TrackView {
   }
 
   private defaultFollowZ() {
-    return 13 / this.size().w;
+    // Na malé mapě (vnější displej) ukaž méně polí, ať jsou auta čitelná.
+    const w = this.size().w;
+    return Math.min(13, Math.max(8, w / 24)) / w;
   }
 
   private fitZ() {

@@ -87,14 +87,25 @@ const ui = {
   champSel: null as number | null,
 };
 
+const LAYOUTS = ['auto', 'phone', 'compact', 'cover'] as const;
+const LAYOUT_NAMES: Record<(typeof LAYOUTS)[number], string> = {
+  auto: 'Automaticky',
+  phone: 'Telefon',
+  compact: 'Razr: malé okno',
+  cover: 'Razr: celý displej',
+};
+
 interface Prefs {
   trackId: string;
   bots: number;
   botBonus: number;
   playerColor: CarColor;
   fast: boolean;
-  /** Rozložení: automaticky, telefon, nebo vnější displej Razr (téměř čtverec s fotoaparáty dole). */
-  layout: 'auto' | 'phone' | 'cover';
+  /**
+   * Rozložení: automaticky, telefon, malé široké okno (vnější displej Razr – aplikace dostane okno
+   * nad fotoaparáty), nebo celý vnější displej i s pásmem fotoaparátů.
+   */
+  layout: 'auto' | 'phone' | 'compact' | 'cover';
   garage: boolean;
   length: RaceLength;
   mode: 'race' | 'champ';
@@ -249,10 +260,10 @@ function renderSetup() {
       </section>
       <section>
         <h2>Displej</h2>
-        <div class="seg three">
-          ${(['auto', 'phone', 'cover'] as Prefs['layout'][]).map((l) => `<button class="${prefs.layout === l ? 'on' : ''}" data-action="layout" data-v="${l}">${{ auto: 'Automaticky', phone: 'Telefon', cover: 'Razr venku' }[l]}</button>`).join('')}
+        <div class="seg two">
+          ${LAYOUTS.map((l) => `<button class="${prefs.layout === l ? 'on' : ''}" data-action="layout" data-v="${l}">${LAYOUT_NAMES[l]}</button>`).join('')}
         </div>
-        <p class="note">„Razr venku“ je rozložení pro malý vnější displej Motorola Razr: ovládání se vyhne fotoaparátům.</p>
+        <p class="note">Na vnějším displeji Razru se rozložení přepne samo. „Malé okno“ je pro hraní nad fotoaparáty, „Celý displej“ počítá s fotoaparáty uvnitř obrazovky.</p>
       </section>
       <div class="setup-foot">
         <button class="link" data-action="help">${icon('info')} Jak se hraje</button>
@@ -810,7 +821,7 @@ function renderOverlay() {
       <div class="menu-btns">
         <button class="secondary" data-action="help">${icon('info')} Jak se hraje</button>
         <button class="secondary" data-action="fast">${icon('ff')} ${prefs.fast ? 'Animace: normální' : 'Animace: rychlé'}</button>
-        <button class="secondary" data-action="layoutcycle">${icon('fit')} Displej: ${{ auto: 'automaticky', phone: 'telefon', cover: 'Razr venku' }[prefs.layout]}</button>
+        <button class="secondary" data-action="layoutcycle">${icon('fit')} Displej: ${LAYOUT_NAMES[prefs.layout]}</button>
         <button class="secondary danger" data-action="quit">${ui.confirmQuit ? 'Opravdu ukončit? Ťukni znovu' : champ ? 'Ukončit šampionát' : 'Ukončit závod'}</button>
       </div>`, 'menu');
   } else if (ui.overlay === 'help') {
@@ -1034,8 +1045,7 @@ app.addEventListener('click', (ev) => {
       applyLayout();
       return renderSetupKeepScroll();
     case 'layoutcycle': {
-      const order: Prefs['layout'][] = ['auto', 'phone', 'cover'];
-      prefs.layout = order[(order.indexOf(prefs.layout) + 1) % order.length];
+      prefs.layout = LAYOUTS[(LAYOUTS.indexOf(prefs.layout) + 1) % LAYOUTS.length];
       store(PREFS_KEY, prefs);
       applyLayout();
       renderOverlay();
@@ -1119,24 +1129,30 @@ function onCard(id: number) {
 }
 
 /**
- * Vnější displej Razru: skoro čtvercový a nízký. Automaticky ho poznáme podle poměru stran
- * a výšky okna; jde i vynutit v nastavení.
+ * Rozložení podle okna. Na vnějším displeji Razru dostane aplikace nízké široké okno nad
+ * fotoaparáty (≈415×300 bodů) → „compact“. Celý téměř čtvercový displej i s fotoaparáty → „cover“.
  */
-function isCoverScreen(): boolean {
-  if (prefs.layout !== 'auto') return prefs.layout === 'cover';
+function layoutClass(): 'compact' | 'cover' | '' {
+  if (prefs.layout === 'phone') return '';
+  if (prefs.layout !== 'auto') return prefs.layout;
   const w = window.innerWidth;
   const h = window.innerHeight;
-  return h < 640 && w / h > 0.72 && w / h < 1.4 && Math.min(w, h) < 520;
+  if (h < 470 && w / h >= 1.1) return 'compact';
+  if (h < 640 && w / h > 0.72 && w / h < 1.1 && Math.min(w, h) < 520) return 'cover';
+  return '';
 }
 
-function applyLayout() {
-  document.documentElement.classList.toggle('cover', isCoverScreen());
+function applyLayout(): boolean {
+  const root = document.documentElement;
+  const cls = layoutClass();
+  const changed = root.classList.contains('compact') !== (cls === 'compact') || root.classList.contains('cover') !== (cls === 'cover');
+  root.classList.toggle('compact', cls === 'compact');
+  root.classList.toggle('cover', cls === 'cover');
+  return changed;
 }
 
 window.addEventListener('resize', () => {
-  const before = document.documentElement.classList.contains('cover');
-  applyLayout();
-  if (before !== document.documentElement.classList.contains('cover') && state && view) render();
+  if (applyLayout() && state && view) render();
 });
 
 applyLayout();
