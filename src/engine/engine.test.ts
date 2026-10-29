@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { TRACKS } from './data';
+import { LONG_TRACKS, TRACKS } from './data';
 import {
   advance,
   canSlipstream,
@@ -29,6 +29,7 @@ const settings = (over: Partial<Settings> = {}): Settings => ({
   playerColor: 'red',
   seed: 42,
   garage: false,
+  length: 'short',
   ...over,
 });
 
@@ -108,8 +109,9 @@ describe('setup', () => {
 
   it('všechny tratě mají 4+ zatáček a ostřejší zatáčka nižší limit', () => {
     expect(TRACKS.length).toBeGreaterThanOrEqual(5);
-    for (const t of TRACKS) {
+    for (const t of [...TRACKS, ...LONG_TRACKS]) {
       expect(t.corners.length).toBeGreaterThanOrEqual(4);
+      if (t.variant === 'long') expect(t.length).toBeGreaterThan(TRACKS.find((x) => x.id === t.id)!.length);
       const turns = t.shape.reduce((s, seg) => s + ('turn' in seg ? seg.turn : 0), 0);
       expect(turns).toBe(360);
       // Startovní rošt (3 pole za čarou) musí být bez zatáček.
@@ -415,8 +417,8 @@ describe('pohyb a zatáčky', () => {
 describe('celý závod', () => {
   it('jednoduchá strategie dojede a hra skončí na všech tratích', () => {
     for (const seed of [1, 2, 3]) {
-      for (const track of TRACKS) {
-        const s = createGame(settings({ seed, trackId: track.id, bots: 5, garage: true }));
+      for (const track of [...TRACKS, ...LONG_TRACKS]) {
+        const s = createGame(settings({ seed, trackId: track.id, bots: 5, garage: true, length: track.variant }));
         let guard = 0;
         while (s.phase !== 'gameover' && guard++ < 30000) {
           if (s.phase === 'draft') {

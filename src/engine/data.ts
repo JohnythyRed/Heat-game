@@ -1,6 +1,6 @@
 // Herní data: tratě (vlastní návrhy), speciality úseků, schopnosti karet, karty Legend.
 
-import type { AbilityType, CarColor, Corner, LegendCard, SectorType, Track, TrackDef } from './types';
+import type { AbilityType, CarColor, Corner, LegendCard, RaceLength, SectorType, Track, TrackDef, TrackSegment } from './types';
 
 export const HAND_SIZE = 7;
 export const DEFAULT_LEGEND_DIST = 4;
@@ -26,6 +26,7 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 6,
     stress: 3,
     rotate: 90,
+    longShape: 'S7 T80/4 S6 T100/4 S9 T80/4 S6 T100/4 S3',
     shape: [
       { straight: 4 },
       { turn: 80, spaces: 4 },
@@ -45,6 +46,7 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 6,
     stress: 3,
     rotate: 90,
+    longShape: 'S9 T45/2 S4 T135/3 S7 T-60/3 S3 T120/3 S8 T120/4 S3',
     shape: [
       { straight: 6 },
       { turn: 45, spaces: 2 },
@@ -66,6 +68,7 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 6,
     stress: 3,
     rotate: 90,
+    longShape: 'S10 T180/4 S6 T-90/3 S3 T90/3 S4 T60/2 S7 T120/3 S8',
     shape: [
       { straight: 7 },
       { turn: 180, spaces: 4 },
@@ -87,6 +90,7 @@ const TRACK_DEFS: TrackDef[] = [
     heat: 7,
     stress: 3,
     rotate: 90,
+    longShape: 'S7 T60/3 T-60/3 S3 T120/3 S5 T90/3 S2 T-90/3 S2 T90/3 S6 T150/4 S3',
     shape: [
       { straight: 4 },
       { turn: 60, spaces: 3 },
@@ -110,6 +114,7 @@ const TRACK_DEFS: TrackDef[] = [
     blurb: 'Osm zatáček mezi domy, šikany a krátké rovinky.',
     heat: 7,
     stress: 4,
+    longShape: 'S5 T90/2 S3 T-45/2 S3 T45/2 S4 T90/2 S6 T90/3 S3 T-90/2 S3 T90/2 S6 T90/3 S3',
     shape: [
       { straight: 4 },
       { turn: 90, spaces: 2 },
@@ -136,6 +141,7 @@ const TRACK_DEFS: TrackDef[] = [
     blurb: 'Serpentiny s vracečkami. Chce to trpělivost.',
     heat: 7,
     stress: 4,
+    longShape: 'S7 T90/3 S4 T150/3 S5 T-150/3 S5 T150/3 S4 T60/2 S6 T60/3 S3',
     shape: [
       { straight: 5 },
       { turn: 90, spaces: 3 },
@@ -159,23 +165,43 @@ export function cornerLimit(angle: number, spaces: number): number {
   return Math.max(2, Math.min(8, Math.round(9.7 - Math.abs(angle) / 22 + (spaces - 3) * 0.7)));
 }
 
-export function buildTrack(def: TrackDef): Track {
+/** Převede zápis „S7 T80/4 …“ na úseky trati. */
+export function parseShape(text: string): TrackSegment[] {
+  return text
+    .trim()
+    .split(/\s+/)
+    .map((tok) => {
+      if (tok[0] === 'S') return { straight: Number(tok.slice(1)) };
+      const [angle, spaces] = tok.slice(1).split('/').map(Number);
+      return { turn: angle, spaces };
+    });
+}
+
+/** Dlouhá varianta má delší rovinky a o 1 přísnější zatáčky (≈22–36 tahů). */
+export function buildTrack(def: TrackDef, variant: RaceLength = 'short'): Track {
+  const shape = variant === 'long' ? parseShape(def.longShape) : def.shape;
   let space = 0;
   const corners: Corner[] = [];
-  for (const seg of def.shape) {
+  for (const seg of shape) {
     if ('straight' in seg) {
       space += seg.straight;
       continue;
     }
     if (seg.corner !== false) {
-      corners.push({ space: space + Math.ceil(seg.spaces / 2) - 1, limit: seg.limit ?? cornerLimit(seg.turn, seg.spaces) });
+      corners.push({ space: space + Math.ceil(seg.spaces / 2) - 1, limit: seg.limit ?? Math.max(2, cornerLimit(seg.turn, seg.spaces) - (variant === 'long' ? 1 : 0)) });
     }
     space += seg.spaces;
   }
-  return { ...def, length: space, laps: LAPS, corners };
+  return { ...def, shape, variant, length: space, laps: LAPS, corners };
 }
 
-export const TRACKS: Track[] = TRACK_DEFS.map(buildTrack);
+export const TRACKS: Track[] = TRACK_DEFS.map((d) => buildTrack(d));
+export const LONG_TRACKS: Track[] = TRACK_DEFS.map((d) => buildTrack(d, 'long'));
+
+export function getTrack(id: string, variant: RaceLength = 'short'): Track {
+  const list = variant === 'long' ? LONG_TRACKS : TRACKS;
+  return list.find((t) => t.id === id) ?? list[0];
+}
 
 export interface SectorInfo {
   name: string;

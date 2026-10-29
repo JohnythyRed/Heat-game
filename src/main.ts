@@ -1,5 +1,5 @@
 import './ui/styles.css';
-import { ABILITY_INFO, COLOR_NAMES, COLORS, DIFFICULTIES, SECTOR_INFO, TRACKS } from './engine/data';
+import { ABILITY_INFO, COLOR_NAMES, COLORS, DIFFICULTIES, getTrack, LONG_TRACKS, SECTOR_INFO, TRACKS } from './engine/data';
 import {
   advance,
   boostCost,
@@ -35,7 +35,7 @@ import {
   submitPlan,
   type ReactAction,
 } from './engine/engine';
-import type { Card, CarColor, GameState, Gear, Settings, Track } from './engine/types';
+import type { Card, CarColor, GameState, Gear, RaceLength, Settings, Track } from './engine/types';
 import { abilityRows, cardDetail, cardHtml } from './ui/cards';
 import { buildGeometry } from './ui/geometry';
 import { icon, installIcons } from './ui/icons';
@@ -73,6 +73,7 @@ interface Prefs {
   playerColor: CarColor;
   fast: boolean;
   garage: boolean;
+  length: RaceLength;
 }
 
 const prefs: Prefs = {
@@ -82,6 +83,7 @@ const prefs: Prefs = {
   playerColor: 'red',
   fast: false,
   garage: true,
+  length: 'short',
   ...load<Partial<Prefs>>(PREFS_KEY),
 };
 if (!TRACKS.some((t) => t.id === prefs.trackId)) prefs.trackId = TRACKS[0].id;
@@ -138,7 +140,8 @@ function renderSetup() {
   view = null;
   const saved = load<GameState>(SAVE_KEY);
   const canResume = saved && saved.version === 2 && saved.phase !== 'gameover';
-  const sel = TRACKS.find((t) => t.id === prefs.trackId)!;
+  const list = prefs.length === 'long' ? LONG_TRACKS : TRACKS;
+  const sel = getTrack(prefs.trackId, prefs.length);
   app.innerHTML = `
     <div class="setup">
       <header class="hero">
@@ -149,12 +152,19 @@ function renderSetup() {
       <section>
         <h2>Trať <small>3 kola</small></h2>
         <div class="tracks" id="tracks">
-          ${TRACKS.map((t) => `<button class="trackcard ${prefs.trackId === t.id ? 'on' : ''}" data-action="track" data-v="${t.id}">
+          ${list.map((t) => `<button class="trackcard ${prefs.trackId === t.id ? 'on' : ''}" data-action="track" data-v="${t.id}">
             ${trackThumb(t)}
             <b>${esc(t.name)}</b>
             <span class="blurb">${esc(t.blurb)}</span>
             <span class="meta">${t.corners.length} zatáček · ${t.length} polí · limity ${Math.min(...t.corners.map((c) => c.limit))}–${Math.max(...t.corners.map((c) => c.limit))}</span>
           </button>`).join('')}
+        </div>
+      </section>
+      <section>
+        <h2>Délka závodu</h2>
+        <div class="seg two">
+          <button class="${prefs.length === 'short' ? 'on' : ''}" data-action="length" data-v="short">Krátký<small>≈ 16–25 tahů</small></button>
+          <button class="${prefs.length === 'long' ? 'on' : ''}" data-action="length" data-v="long">Dlouhý<small>≈ 22–36 tahů</small></button>
         </div>
       </section>
       <section class="row2">
@@ -206,6 +216,7 @@ function startGame() {
     playerColor: prefs.playerColor,
     seed: randomSeed(),
     garage: prefs.garage,
+    length: prefs.length,
   };
   state = createGame(settings);
   ui.round = -1;
@@ -662,6 +673,10 @@ app.addEventListener('click', (ev) => {
       return renderSetupKeepScroll();
     case 'color':
       prefs.playerColor = v as CarColor;
+      store(PREFS_KEY, prefs);
+      return renderSetupKeepScroll();
+    case 'length':
+      prefs.length = v as RaceLength;
       store(PREFS_KEY, prefs);
       return renderSetupKeepScroll();
     case 'garage':

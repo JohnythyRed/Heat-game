@@ -12,7 +12,7 @@ import {
   LEGEND_CARDS,
   SECTOR_INFO,
   SECTOR_TYPES,
-  TRACKS,
+  getTrack,
 } from './data';
 import { nextRandom, shuffle } from './rng';
 import type {
@@ -37,7 +37,7 @@ const DRAFT_OFFER = 3;
 // ---------- Setup ----------
 
 export function createGame(settings: Settings): GameState {
-  const track = TRACKS.find((t) => t.id === settings.trackId) ?? TRACKS[0];
+  const track = getTrack(settings.trackId, settings.length ?? 'short');
   const state: GameState = {
     version: 2,
     settings,
