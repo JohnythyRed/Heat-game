@@ -1,7 +1,8 @@
-// Herní engine Heat: kroky kola 1–9, Legendy (core boti), spin out, cíl,
-// speciality úseků, speciální karty a Garáž (draft karet před závodem).
+// Herní engine Heat: kroky kola 1–9, Legendy (core boti), piloti (boti s kartami), spin out, cíl,
+// speciality úseků, počasí, události šampionátu, speciální a sponzorské karty, Garáž.
 // Stav se mutuje na místě; UI po každé akci překreslí a uloží stav.
 
+import { aiDiscard, aiDraftPick, aiPlan, aiReact } from './ai';
 import {
   ABILITY_INFO,
   ABILITY_TYPES,
@@ -10,9 +11,12 @@ import {
   DEFAULT_LEGEND_DIST,
   HAND_SIZE,
   LEGEND_CARDS,
-  SECTOR_INFO,
+  PERSONALITY_INFO,
   SECTOR_TYPES,
+  WEATHER_INFO,
+  WEATHER_TYPES,
   getTrack,
+  type WeatherSectorEffect,
 } from './data';
 import { nextRandom, shuffle } from './rng';
 import type {
@@ -20,11 +24,13 @@ import type {
   AbilityType,
   Car,
   Card,
+  Carry,
   Corner,
   FxEvent,
   Gear,
   GameState,
   LogEntry,
+  Personality,
   PlayerState,
   SectorType,
   Settings,
@@ -33,16 +39,25 @@ import type {
 
 export const DRAFT_PICKS = 3;
 const DRAFT_OFFER = 3;
+const PERSONALITIES: Personality[] = ['aggressive', 'tactician', 'cautious'];
+
+/** Cokoli s RNG a čítačem id karet (GameState nebo stav šampionátu). */
+export interface CardCtx {
+  rng: number;
+  nextCardId: number;
+}
 
 // ---------- Setup ----------
 
-export function createGame(settings: Settings): GameState {
+export function createGame(settings: Settings, carry?: Carry): GameState {
   const track = getTrack(settings.trackId, settings.length ?? 'short');
   const state: GameState = {
-    version: 2,
+    version: 3,
     settings,
     track,
     sectors: [],
+    handSize: settings.event === 'hand8' ? HAND_SIZE + 1 : HAND_SIZE,
+    event: settings.event,
     cars: [],
     round: 0,
     phase: 'plan',
@@ -58,33 +73,54 @@ export function createGame(settings: Settings): GameState {
     fx: [],
     fxCounter: 0,
   };
+  if (settings.weather) state.weather = WEATHER_TYPES[Math.floor(nextRandom(state) * WEATHER_TYPES.length)];
 
   // Každý úsek dostane pro tuto hru jednu specialitu (míchaný „pytlík“, aby se moc neopakovaly).
+  const n = track.corners.length;
   const bag: SectorType[] = [];
-  while (bag.length < track.corners.length) bag.push(...shuffle(state, [...SECTOR_TYPES]));
-  state.sectors = bag.slice(0, track.corners.length);
-
-  const botColors = COLORS.filter((c) => c !== settings.playerColor);
-  const cars: Car[] = [
-    { id: 0, name: 'Ty', color: settings.playerColor, isHuman: true, pos: 0, spot: 0, player: newPlayer(state, settings.garage) },
-  ];
-  for (let i = 0; i < settings.bots; i++) {
-    const color = botColors[i];
-    cars.push({ id: i + 1, name: `Legenda ${COLOR_NAMES[color]}`, color, isHuman: false, pos: 0, spot: 0 });
+  while (bag.length < n) bag.push(...shuffle(state, [...SECTOR_TYPES]));
+  state.sectors = bag.slice(0, n);
+  if (state.weather) {
+    // Část úseků dostane efekt počasí.
+    const k = Math.max(1, Math.round(n / 3));
+    for (const i of shuffle(state, [...Array(n).keys()]).slice(0, k)) state.sectors[i] = 'weather';
   }
 
-  // Náhodné pořadí na startovním roštu, dvě auta na pole za startovní čarou.
-  const grid = shuffle(state, cars.map((c) => c.id));
+  const botColors = COLORS.filter((c) => c !== settings.playerColor);
+  const botType = settings.botType ?? 'legends';
+  const persona = shuffle(state, [...PERSONALITIES]);
+  const cars: Car[] = [{ id: 0, name: 'Ty', color: settings.playerColor, isHuman: true, pos: 0, spot: 0 }];
+  for (let i = 0; i < settings.bots; i++) {
+    const color = botColors[i];
+    const pilot = botType === 'pilots' || (botType === 'mix' && i % 2 === 0);
+    if (pilot) {
+      const personality = persona[i % persona.length];
+      cars.push({ id: i + 1, name: `${COLOR_NAMES[color]} (${PERSONALITY_INFO[personality].name})`, color, isHuman: false, personality, pos: 0, spot: 0 });
+    } else cars.push({ id: i + 1, name: `Legenda ${COLOR_NAMES[color]}`, color, isHuman: false, pos: 0, spot: 0 });
+  }
+  state.cars = cars;
+  for (const car of cars) {
+    if (car.isHuman || car.personality) car.player = newPlayer(state, car, !!settings.garage || !!carry, carry?.specials[car.id]);
+  }
+
+  // Startovní rošt: v šampionátu podle pořadí, jinak náhodně. Dvě auta na pole za startovní čarou.
+  const grid = carry?.grid?.length ? [...carry.grid] : shuffle(state, cars.map((c) => c.id));
   grid.forEach((id, i) => {
     const car = cars[id];
     car.pos = -1 - Math.floor(i / 2);
     car.spot = (i % 2) as 0 | 1;
   });
-  state.cars = cars;
   state.legendsDeck = shuffle(state, LEGEND_CARDS.map((_, i) => i));
 
   log(state, `Závod: ${track.name}, ${track.laps} kola, ${cars.length} aut.`);
-  if (settings.garage) {
+  if (state.weather) log(state, `Počasí: ${WEATHER_INFO[state.weather].name} (${WEATHER_INFO[state.weather].start}).`);
+
+  if (settings.garage && !carry) {
+    // Boti si vyberou hned, hráč v Garáži.
+    for (const car of cars) {
+      if (!car.personality) continue;
+      for (let i = 0; i < DRAFT_PICKS; i++) car.player!.deck.push(aiDraftPick(makeOffer(state)));
+    }
     state.phase = 'draft';
     state.draft = { pick: 1, offer: makeOffer(state) };
   } else startRace(state);
@@ -93,54 +129,99 @@ export function createGame(settings: Settings): GameState {
 
 function startRace(state: GameState) {
   for (const car of state.cars) {
-    if (!car.player) continue;
-    shuffle(state, car.player.deck);
-    refill(state, car.player);
+    const p = car.player;
+    if (!p) continue;
+    shuffle(state, p.deck);
+    if (state.event === 'sponsorStart') p.hand.push(generateSponsor(state));
+    refill(state, p);
   }
   beginRound(state);
 }
 
-function newPlayer(state: GameState, garage: boolean): PlayerState {
+function newPlayer(state: GameState, car: Car, specialsMode: boolean, specials?: Card[]): PlayerState {
   const mk = (kind: Card['kind'], value?: number): Card => ({ id: state.nextCardId++, kind, value });
   const deck: Card[] = [];
   for (let v = 1; v <= 4; v++) for (let i = 0; i < 3; i++) deck.push(mk('basic', v));
-  // Starting Upgrades: 0, 5 a jedna Heat karta rovnou do balíčku. V Garáži je nahradí draft.
-  if (!garage) deck.push(mk('upgrade', 0), mk('upgrade', 5), mk('heat'));
-  for (let i = 0; i < state.track.stress; i++) deck.push(mk('stress'));
+  // Starting Upgrades: 0, 5 a jedna Heat karta rovnou do balíčku. V Garáži/šampionátu je nahradí speciální karty.
+  if (!specialsMode) deck.push(mk('upgrade', 0), mk('upgrade', 5), mk('heat'));
+  for (const c of specials ?? []) deck.push({ ...structuredClone(c), id: state.nextCardId++ });
+  let stress = state.track.stress;
+  let heat = state.track.heat;
+  const discard: Card[] = [];
+  switch (state.weather) {
+    case 'rain':
+      stress++;
+      break;
+    case 'storm':
+      stress = Math.max(0, stress - 1);
+      break;
+    case 'sunny':
+      heat++;
+      break;
+    case 'frost':
+      heat--;
+      break;
+    case 'heatwave':
+      for (let i = 0; i < 3; i++) deck.push(mk('heat'));
+      break;
+    case 'overcast':
+      for (let i = 0; i < 3; i++) discard.push(mk('heat'));
+      break;
+  }
+  if (state.event === 'extraHeat') heat++;
+  // Obtížnost pilotů: Heat navíc/méně.
+  if (car.personality) heat += state.settings.botBonus;
+  for (let i = 0; i < stress; i++) deck.push(mk('stress'));
   const engine: Card[] = [];
-  for (let i = 0; i < state.track.heat; i++) engine.push(mk('heat'));
-  return { deck, hand: [], play: [], discard: [], engine, gear: 1 };
+  for (let i = 0; i < heat; i++) engine.push(mk('heat'));
+  return { deck, hand: [], play: [], discard, engine, gear: state.event === 'startGear2' ? 2 : 1 };
 }
 
 // ---------- Speciální karty a Garáž ----------
 
-const randInt = (state: GameState, a: number, b: number) => a + Math.floor(nextRandom(state) * (b - a + 1));
+const randInt = (ctx: CardCtx, a: number, b: number) => a + Math.floor(nextRandom(ctx) * (b - a + 1));
 
 /**
  * Vygeneruje speciální kartu: buď 1 schopnost (X podle rozsahu), nebo 2–3 schopnosti s X 1–2.
  * Rychlost je číslo NEBO 1–2 „+“, nikdy obojí; silnější schopnosti = pomalejší karta.
+ * Část karet má povinnou cenu (Heat nebo Koš), za to je rychlejší.
  */
-export function generateSpecial(state: GameState): Card {
+export function generateSpecial(ctx: CardCtx): Card {
   const abilities: Ability[] = [];
-  if (nextRandom(state) < 0.5) {
-    const type = ABILITY_TYPES[randInt(state, 0, ABILITY_TYPES.length - 1)];
+  if (nextRandom(ctx) < 0.5) {
+    const type = ABILITY_TYPES[randInt(ctx, 0, ABILITY_TYPES.length - 1)];
     const [a, b] = ABILITY_INFO[type].single;
-    abilities.push({ type, x: randInt(state, a, b) });
+    abilities.push({ type, x: randInt(ctx, a, b) });
   } else {
-    const n = nextRandom(state) < 0.7 ? 2 : 3;
-    const types = shuffle(state, [...ABILITY_TYPES]).slice(0, n);
-    for (const type of types) abilities.push({ type, x: type === 'doubleSlip' ? 1 : randInt(state, 1, 2) });
+    const n = nextRandom(ctx) < 0.7 ? 2 : 3;
+    const types = shuffle(ctx, [...ABILITY_TYPES]).slice(0, n);
+    for (const type of types) abilities.push({ type, x: ABILITY_INFO[type].single[1] === 1 ? 1 : randInt(ctx, 1, 2) });
   }
   abilities.sort((a, b) => ABILITY_TYPES.indexOf(a.type) - ABILITY_TYPES.indexOf(b.type));
-  const power = abilities.reduce((s, a) => s + ABILITY_INFO[a.type].weight * (a.type === 'doubleSlip' ? 1 : a.x), 0);
-  const card: Card = { id: state.nextCardId++, kind: 'special', abilities };
-  if (nextRandom(state) < 0.3) card.plus = power <= 2.2 ? randInt(state, 1, 2) : 1;
-  else card.value = Math.max(0, Math.min(5, Math.round(5 - power * 0.7 + (nextRandom(state) - 0.5) * 1.6)));
+  let power = abilities.reduce((s, a) => s + ABILITY_INFO[a.type].weight * a.x, 0);
+  const card: Card = { id: ctx.nextCardId++, kind: 'special', abilities };
+  if (nextRandom(ctx) < 0.3) {
+    card.cost = nextRandom(ctx) < 0.6 ? { heat: 1 } : { scrap: randInt(ctx, 1, 2) };
+    power -= card.cost.heat ? 1.8 : 0.6 * card.cost.scrap!;
+  }
+  if (nextRandom(ctx) < 0.3) card.plus = power <= 2.2 ? randInt(ctx, 1, 2) : 1;
+  else card.value = Math.max(0, Math.min(6, Math.round(5 - power * 0.7 + (nextRandom(ctx) - 0.5) * 1.6)));
   return card;
 }
 
-function makeOffer(state: GameState): Card[] {
-  return Array.from({ length: DRAFT_OFFER }, () => generateSpecial(state));
+/** Sponzorská karta: silná, jednorázová (po použití odchází ze hry). */
+export function generateSponsor(ctx: CardCtx): Card {
+  const types = shuffle(ctx, ABILITY_TYPES.filter((t) => t !== 'doubleSlip' && t !== 'scrap')).slice(0, 2);
+  const abilities = types.map((type) => ({ type, x: ABILITY_INFO[type].single[1] === 1 ? 1 : randInt(ctx, 2, 3) }));
+  abilities.sort((a, b) => ABILITY_TYPES.indexOf(a.type) - ABILITY_TYPES.indexOf(b.type));
+  const card: Card = { id: ctx.nextCardId++, kind: 'special', abilities, oneTime: true };
+  if (nextRandom(ctx) < 0.35) card.plus = 2;
+  else card.value = randInt(ctx, 3, 5);
+  return card;
+}
+
+export function makeOffer(ctx: CardCtx): Card[] {
+  return Array.from({ length: DRAFT_OFFER }, () => generateSpecial(ctx));
 }
 
 export function pickDraft(state: GameState, cardId: number): string | undefined {
@@ -157,12 +238,21 @@ export function pickDraft(state: GameState, cardId: number): string | undefined 
   return undefined;
 }
 
+/** Síla karty (pro boty a řazení). */
+export function cardPower(c: Card): number {
+  const ab = (c.abilities ?? []).reduce((s, a) => s + ABILITY_INFO[a.type].weight * a.x, 0);
+  const speed = c.plus ? c.plus * 2.5 : c.value ?? 0;
+  const cost = c.cost?.heat ? 1.8 : (c.cost?.scrap ?? 0) * 0.6;
+  return speed * 0.6 + ab - cost;
+}
+
 export function cardName(c: Card): string {
   if (c.kind === 'basic') return `Rychlost ${c.value}`;
   if (c.kind === 'stress') return 'Stress';
   if (c.kind === 'heat') return 'Heat';
   if (c.kind === 'upgrade') return `Startovní upgrade ${c.value}`;
-  return (c.abilities ?? []).map((a) => ABILITY_INFO[a.type].name).join(' + ');
+  const name = (c.abilities ?? []).map((a) => ABILITY_INFO[a.type].name).join(' + ');
+  return c.oneTime ? `Sponzor: ${name}` : name;
 }
 
 // ---------- Pomocné funkce: trať a auta ----------
@@ -256,6 +346,12 @@ export function sectorAt(state: GameState, pos: number): SectorType {
   return state.sectors[sectorIndexAt(state, pos)];
 }
 
+/** Efekt počasí v úseku, kde stojí pozice (jen v úsecích typu „počasí“). */
+export function weatherAt(state: GameState, pos: number): WeatherSectorEffect | undefined {
+  if (!state.weather || sectorAt(state, pos) !== 'weather') return undefined;
+  return WEATHER_INFO[state.weather].sector;
+}
+
 /** Vzdálenost (v polích) k Corner Line nejbližší zatáčky; pole těsně před zatáčkou = 0. */
 export function distToCorner(state: GameState, space: number): number {
   const L = state.track.length;
@@ -279,6 +375,11 @@ function draw(state: GameState, p: PlayerState): Card | undefined {
   return p.deck.pop();
 }
 
+/** Odhoď kartu; sponzorská karta odchází ze hry. */
+function toDiscard(p: PlayerState, c: Card) {
+  if (!c.oneTime) p.discard.push(c);
+}
+
 /** Mechanika „+“: otáčej z balíčku, ne-Basic do discardu, první Basic do play area. */
 function flipPlus(state: GameState, p: PlayerState): number {
   for (let guard = 0; guard < 200; guard++) {
@@ -288,13 +389,13 @@ function flipPlus(state: GameState, p: PlayerState): number {
       p.play.push(c);
       return c.value ?? 0;
     }
-    p.discard.push(c);
+    toDiscard(p, c);
   }
   return 0;
 }
 
 function refill(state: GameState, p: PlayerState) {
-  while (p.hand.length < HAND_SIZE) {
+  while (p.hand.length < state.handSize) {
     const c = draw(state, p);
     if (!c) break;
     p.hand.push(c);
@@ -319,16 +420,37 @@ function moveKind(from: Card[], to: Card[], kind: Card['kind'], n: number): numb
   return done;
 }
 
+function scrapCards(state: GameState, p: PlayerState, n: number): number {
+  let k = 0;
+  for (; k < n; k++) {
+    const c = draw(state, p);
+    if (!c) break;
+    toDiscard(p, c);
+  }
+  return k;
+}
+
 export const isPlayable = (c: Card) => c.kind !== 'heat';
 export const isDiscardable = (c: Card) => c.kind === 'basic' || c.kind === 'upgrade' || c.kind === 'special';
 /** Počet náhodných „+“ na kartě (Stress = 1). */
 export const plusCount = (c: Card) => (c.kind === 'stress' ? 1 : c.plus ?? 0);
 
+export function sumAbility(cards: Card[], type: AbilityType): number {
+  let s = 0;
+  for (const c of cards) for (const a of c.abilities ?? []) if (a.type === type) s += a.x;
+  return s;
+}
+
 // ---------- Kolo ----------
 
 function log(state: GameState, text: string, kind?: LogEntry['kind'], carId?: number) {
   state.log.push({ round: state.round, text, kind, carId });
-  if (state.log.length > 300) state.log.splice(0, state.log.length - 300);
+  if (state.log.length > 400) state.log.splice(0, state.log.length - 400);
+}
+
+/** Záznam tahu auta: u botů s předponou jména. */
+function say(state: GameState, car: Car, text: string, kind?: LogEntry['kind']) {
+  log(state, car.isHuman ? text : `${car.name}: ${text}`, car.isHuman ? kind : kind === 'bad' ? 'bad' : undefined, car.id);
 }
 
 function fx(state: GameState, type: FxEvent['type'], carId: number, value?: number) {
@@ -345,7 +467,17 @@ function beginRound(state: GameState) {
   const n = state.cars.length >= 5 ? 2 : 1;
   state.adrenalineIds = state.round === 1 ? [] : state.turnOrder.slice(-n);
   for (const c of activeCars(state)) if (c.player) c.player.plan = undefined;
-  state.phase = activeCars(state).some((c) => c.isHuman) ? 'plan' : 'resolve';
+  state.phase = 'plan';
+  // Piloti plánují hned (tajně, stejně jako hráč).
+  for (const c of activeCars(state)) {
+    if (!c.personality) continue;
+    const plan = aiPlan(state, c);
+    submitPlan(state, c.id, plan.gear, plan.cardIds);
+  }
+  if (activeCars(state).every((c) => !c.player || c.player.plan)) {
+    state.phase = 'resolve';
+    state.turnIdx = 0;
+  }
 }
 
 export interface ShiftOption {
@@ -383,7 +515,7 @@ export function submitPlan(state: GameState, carId: number, gear: Gear, cardIds:
   }
 
   if (opt.cost) payHeat(p, opt.cost);
-  if (gear !== p.gear) log(state, `Řadíš ${p.gear} → ${gear}${opt.cost ? ' (1 Heat)' : ''}.`, 'info', carId);
+  if (gear !== p.gear && car.isHuman) log(state, `Řadíš ${p.gear} → ${gear}${opt.cost ? ' (1 Heat)' : ''}.`, 'info', carId);
   p.gear = gear;
   const toPlay = cards as Card[];
   if (cluttered) {
@@ -394,18 +526,18 @@ export function submitPlan(state: GameState, carId: number, gear: Gear, cardIds:
   p.play = toPlay;
   p.plan = { gear, cardIds: toPlay.map((c) => c.id), cluttered };
 
-  if (activeCars(state).every((c) => !c.player || c.player.plan)) {
+  if (car.isHuman && activeCars(state).every((c) => !c.player || c.player.plan)) {
     state.phase = 'resolve';
     state.turnIdx = 0;
   }
   return undefined;
 }
 
-/** Posune vyhodnocení o jeden krok. Vrací false, pokud čeká na vstup nebo není co dělat. */
+/** Posune vyhodnocení o jeden krok (jedno auto). Vrací false, pokud čeká na vstup nebo není co dělat. */
 export function advance(state: GameState): boolean {
   if (state.phase !== 'resolve' || state.pending) return false;
   if (state.turn) {
-    continueHuman(state);
+    continueTurn(state);
     return true;
   }
   if (state.turnIdx >= state.turnOrder.length) {
@@ -417,12 +549,23 @@ export function advance(state: GameState): boolean {
     state.turnIdx++;
     return true;
   }
-  if (car.player) startHumanTurn(state, car);
-  else {
+  if (car.player) {
+    startCardTurn(state, car);
+    if (car.personality) runBot(state, car);
+  } else {
     legendTurn(state, car);
     state.turnIdx++;
   }
   return true;
+}
+
+/** Celý tah pilota: rozhodnutí v React a Discard dělá AI. */
+function runBot(state: GameState, car: Car) {
+  for (let guard = 0; guard < 50 && state.turn?.carId === car.id; guard++) {
+    if (state.pending?.type === 'react') aiReact(state, car);
+    else if (state.pending?.type === 'discard') discardCards(state, aiDiscard(state, car));
+    else continueTurn(state);
+  }
 }
 
 function endRound(state: GameState) {
@@ -449,18 +592,11 @@ function checkFinish(state: GameState, car: Car) {
   }
 }
 
-// ---------- Tah hráče ----------
+// ---------- Tah auta s kartami (hráč i pilot) ----------
 
-function sumAbility(cards: Card[], type: AbilityType): number {
-  let s = 0;
-  for (const c of cards) for (const a of c.abilities ?? []) if (a.type === type) s += a.x;
-  return s;
-}
-
-function startHumanTurn(state: GameState, car: Car) {
+function startCardTurn(state: GameState, car: Car) {
   const p = car.player!;
   const plan = p.plan!;
-  const played = [...p.play];
   const t: TurnCtx = (state.turn = {
     carId: car.id,
     startPos: car.pos,
@@ -468,25 +604,52 @@ function startHumanTurn(state: GameState, car: Car) {
     boostUsed: false,
     adrenaline: state.adrenalineIds.includes(car.id),
     adrenalineMoveUsed: false,
-    draftLeft: sumAbility(played, 'draft'),
-    scrapLeft: sumAbility(played, 'scrap'),
-    slipBoost: sumAbility(played, 'slipBoost'),
-    slipMax: 1 + played.reduce((n, c) => n + (c.abilities ?? []).filter((a) => a.type === 'doubleSlip').length, 0),
+    draftLeft: 0,
+    scrapLeft: 0,
+    slipBoost: 0,
+    slipMax: 1,
     slipCount: 0,
+    limitBonus: 0,
+    accel: 0,
+    salvageLeft: 0,
     step: 'react',
   });
 
   if (plan.cluttered) {
-    log(state, 'Ucpaná ruka! Auto stojí, převod klesá na 1.', 'bad', car.id);
+    say(state, car, 'Ucpaná ruka! Auto stojí, převod klesá na 1.', 'bad');
     p.gear = 1;
     t.step = 'done';
-    continueHuman(state);
+    continueTurn(state);
     return;
   }
 
-  // Krok 3: nejdřív „+“ (Stress, speciální karty s +), pak součet.
+  // Povinné ceny karet: Heat (nezaplacená karta se odhodí a nahradí „+“) a Koš.
+  let replaced = 0;
+  for (const c of [...p.play]) {
+    const heat = c.cost?.heat ?? 0;
+    if (heat) {
+      if (p.engine.length >= heat) {
+        payHeat(p, heat);
+        say(state, car, `Cena karty: ${heat} Heat.`, 'warn');
+      } else {
+        p.play = p.play.filter((x) => x !== c);
+        toDiscard(p, c);
+        replaced++;
+        say(state, car, 'Na cenu karty chybí Heat – karta jde do odhazu, místo ní se otáčí.', 'bad');
+      }
+    }
+    if (c.cost?.scrap && p.play.includes(c)) scrapCards(state, p, c.cost.scrap);
+  }
+  const played = [...p.play];
+
+  // Krok 3: nejdřív „+“ (Stress, speciální karty s +, nezaplacené karty), pak součet.
   let speed = 0;
   const parts: string[] = [];
+  for (let i = 0; i < replaced; i++) {
+    const v = flipPlus(state, p);
+    speed += v;
+    parts.push(`+${v}`);
+  }
   for (const c of played) {
     const plus = plusCount(c);
     if (plus) {
@@ -501,24 +664,34 @@ function startHumanTurn(state: GameState, car: Car) {
     }
   }
   t.speed = speed;
+  t.draftLeft = sumAbility(played, 'draft');
+  t.scrapLeft = sumAbility(played, 'scrap');
+  t.slipBoost = sumAbility(played, 'slipBoost');
+  t.slipMax = 1 + played.reduce((n, c) => n + (c.abilities ?? []).filter((a) => a.type === 'doubleSlip').length, 0);
+  t.limitBonus = sumAbility(played, 'limitUp');
+  t.accel = sumAbility(played, 'accelerate') * p.play.length;
+  t.salvageLeft = sumAbility(played, 'salvage');
   moveBy(state, car, speed);
-  log(state, `Odhaluješ ${parts.join(' · ')} = rychlost ${speed}.`, 'info', car.id);
+  say(state, car, `${car.isHuman ? 'Odhaluješ' : 'odhaluje'} ${parts.join(' · ')} = rychlost ${speed}.`, 'info');
 
   // Krok 5: schopnosti, které nikdy neuškodí, se uplatní samy.
-  const cool = (p.gear === 1 ? 3 : p.gear === 2 ? 1 : 0) + (t.adrenaline ? 1 : 0) + sumAbility(played, 'coolHand');
+  const w = weatherAt(state, car.pos);
+  let cool = w === 'noCool' ? 0 : (p.gear === 1 ? 3 : p.gear === 2 ? 1 : 0) + (t.adrenaline ? 1 : 0);
+  if (w === 'cool1') cool++;
+  cool += sumAbility(played, 'coolHand');
   const done = moveKind(p.hand, p.engine, 'heat', cool);
-  if (done) log(state, `Chlazení: ${done} Heat z ruky zpět do motoru.`, 'good', car.id);
+  if (done) say(state, car, `Chlazení: ${done} Heat z ruky zpět do motoru.`, 'good');
   const coolD = moveKind(p.discard, p.engine, 'heat', sumAbility(played, 'coolDiscard'));
-  if (coolD) log(state, `Chlazení z odhazu: ${coolD} Heat zpět do motoru.`, 'good', car.id);
+  if (coolD) say(state, car, `Chlazení z odhazu: ${coolD} Heat zpět do motoru.`, 'good');
   const rs = sumAbility(played, 'reduceStress');
   if (rs) {
-    if (sectorAt(state, car.pos) === 'tunnel') log(state, 'V tunelu se Stress odhodit nedá.', 'warn', car.id);
+    if (sectorAt(state, car.pos) === 'tunnel') say(state, car, 'V tunelu se Stress odhodit nedá.', 'warn');
     else {
       const n = moveKind(p.hand, p.discard, 'stress', rs);
-      if (n) log(state, `Zbavuješ se ${n} Stress.`, 'good', car.id);
+      if (n) say(state, car, `Zbavení stresu: ${n} Stress do odhazu.`, 'good');
     }
   }
-  continueHuman(state);
+  continueTurn(state);
 }
 
 export function boostCost(state: GameState): number {
@@ -538,6 +711,16 @@ export function canAdrenalineMove(state: GameState): boolean {
   return !!t && t.adrenaline && !t.adrenalineMoveUsed && t.slipCount === 0;
 }
 
+export function canAccelerate(state: GameState): boolean {
+  const t = state.turn;
+  return !!t && t.accel > 0 && t.slipCount === 0;
+}
+
+export function canSalvage(state: GameState): boolean {
+  const t = state.turn;
+  return !!t && t.salvageLeft > 0 && state.cars[t.carId].player!.discard.some(isDiscardable);
+}
+
 /** Cíl Dojezdu: pole těsně za nejbližším autem před tebou, je-li v dosahu. */
 export function draftTarget(state: GameState): number | undefined {
   const t = state.turn;
@@ -554,14 +737,15 @@ export function draftTarget(state: GameState): number | undefined {
 export function slipLength(state: GameState): number {
   const t = state.turn;
   if (!t) return 2;
-  return 2 + t.slipBoost + (sectorAt(state, state.cars[t.carId].pos) === 'wind' ? 1 : 0);
+  const pos = state.cars[t.carId].pos;
+  return 2 + t.slipBoost + (sectorAt(state, pos) === 'wind' ? 1 : 0) + (weatherAt(state, pos) === 'slip2' ? 2 : 0);
 }
 
 export function canSlipstream(state: GameState): boolean {
   const t = state.turn;
   if (!t || t.slipCount >= t.slipMax) return false;
   const car = state.cars[t.carId];
-  if (sectorAt(state, car.pos) === 'fog') return false;
+  if (sectorAt(state, car.pos) === 'fog' || weatherAt(state, car.pos) === 'noSlip') return false;
   if (car.pos + slipLength(state) >= finishPos(state)) return false;
   return activeCars(state).some((c) => c.id !== car.id && (c.pos === car.pos || c.pos === car.pos + 1));
 }
@@ -570,14 +754,26 @@ export function canScrap(state: GameState): boolean {
   return !!state.turn && state.turn.scrapLeft > 0;
 }
 
-function continueHuman(state: GameState) {
+export function hasReactOptions(state: GameState): boolean {
+  return (
+    canBoost(state) ||
+    canAdrenalineMove(state) ||
+    canSlipstream(state) ||
+    draftTarget(state) !== undefined ||
+    canScrap(state) ||
+    canAccelerate(state) ||
+    canSalvage(state)
+  );
+}
+
+function continueTurn(state: GameState) {
   const t = state.turn!;
   const car = state.cars[t.carId];
   const p = car.player!;
   for (;;) {
     switch (t.step) {
       case 'react':
-        if (canBoost(state) || canAdrenalineMove(state) || canSlipstream(state) || draftTarget(state) !== undefined || canScrap(state)) {
+        if (hasReactOptions(state)) {
           state.pending = { type: 'react', carId: car.id };
           return;
         }
@@ -590,7 +786,7 @@ function continueHuman(state: GameState) {
         break;
       case 'discard':
         if (sectorAt(state, car.pos) === 'tunnel' && car.finishedRound === undefined) {
-          if (p.hand.some(isDiscardable)) log(state, 'Tunel: odhazovat nelze.', 'warn', car.id);
+          if (car.isHuman && p.hand.some(isDiscardable)) say(state, car, 'Tunel: odhazovat nelze.', 'warn');
         } else if (p.hand.some(isDiscardable)) {
           state.pending = { type: 'discard', carId: car.id };
           return;
@@ -599,7 +795,7 @@ function continueHuman(state: GameState) {
         break;
       case 'done':
         endOfTurnSector(state, car);
-        p.discard.push(...p.play);
+        for (const c of p.play) toDiscard(p, c);
         p.play = [];
         refill(state, p);
         state.turn = undefined;
@@ -613,11 +809,11 @@ function endOfTurnSector(state: GameState, car: Car) {
   if (car.finishedRound !== undefined) return;
   const p = car.player!;
   const s = sectorAt(state, car.pos);
-  if (s === 'gravel' && payHeat(p, 1)) log(state, 'Štěrk: platíš 1 Heat.', 'warn', car.id);
-  if (s === 'cool' && moveKind(p.hand, p.engine, 'heat', 1)) log(state, 'Chladná zóna: 1 Heat zpět do motoru.', 'good', car.id);
+  if (s === 'gravel' && payHeat(p, 1)) say(state, car, 'Štěrk: 1 Heat.', 'warn');
+  if (s === 'cool' && moveKind(p.hand, p.engine, 'heat', 1)) say(state, car, 'Chladná zóna: 1 Heat zpět do motoru.', 'good');
 }
 
-export type ReactAction = 'boost' | 'adrenaline' | 'slipstream' | 'draft' | 'scrap' | 'continue';
+export type ReactAction = 'boost' | 'adrenaline' | 'slipstream' | 'draft' | 'scrap' | 'accelerate' | 'salvage' | 'continue';
 
 export function react(state: GameState, action: ReactAction): string | undefined {
   const t = state.turn;
@@ -633,7 +829,7 @@ export function react(state: GameState, action: ReactAction): string | undefined
       t.boostUsed = true;
       t.speed += v;
       moveBy(state, car, v);
-      log(state, `Boost${cost ? ' za 1 Heat' : ' zdarma (turbo)'}: +${v} (rychlost ${t.speed}).`, 'info', car.id);
+      say(state, car, `Boost${cost ? ' za 1 Heat' : ' zdarma (turbo)'}: +${v} (rychlost ${t.speed}).`, 'info');
       fx(state, 'boost', car.id, v);
       return;
     }
@@ -642,36 +838,55 @@ export function react(state: GameState, action: ReactAction): string | undefined
       t.adrenalineMoveUsed = true;
       t.speed += 1;
       moveBy(state, car, 1);
-      log(state, `Adrenalin: +1 pole (rychlost ${t.speed}).`, 'info', car.id);
+      say(state, car, `Adrenalin: +1 pole (rychlost ${t.speed}).`, 'info');
       return;
+    case 'accelerate': {
+      if (!canAccelerate(state)) return 'Zrychlení nelze.';
+      const v = t.accel;
+      t.accel = 0;
+      t.speed += v;
+      moveBy(state, car, v);
+      say(state, car, `Zrychlení: +${v} (rychlost ${t.speed}).`, 'info');
+      fx(state, 'boost', car.id, v);
+      return;
+    }
     case 'draft': {
       const target = draftTarget(state);
       if (target === undefined) return 'Dojezd nelze.';
       const n = target - car.pos;
       placeCar(state, car, target);
       t.draftLeft = 0;
-      log(state, `Dojezd: +${n} pole za auto před tebou.`, 'info', car.id);
+      say(state, car, `Dojezd: +${n} pole za auto vpředu.`, 'info');
       fx(state, 'draft', car.id, n);
       return;
     }
     case 'scrap': {
       if (!canScrap(state)) return 'Koš nelze.';
-      let n = 0;
-      for (; n < t.scrapLeft; n++) {
-        const c = draw(state, p);
-        if (!c) break;
-        p.discard.push(c);
-      }
+      const n = scrapCards(state, p, t.scrapLeft);
       t.scrapLeft = 0;
-      log(state, `Koš: ${n} ${n === 1 ? 'karta' : 'karty'} z balíčku do odhazu.`, 'info', car.id);
+      say(state, car, `Koš: ${n} ${n === 1 ? 'karta' : 'karty'} z balíčku do odhazu.`, 'info');
+      return;
+    }
+    case 'salvage': {
+      if (!canSalvage(state)) return 'Recyklace nelze.';
+      const best = p.discard
+        .filter(isDiscardable)
+        .sort((a, b) => cardPower(b) - cardPower(a))
+        .slice(0, t.salvageLeft);
+      p.discard = p.discard.filter((c) => !best.includes(c));
+      p.deck.push(...best);
+      shuffle(state, p.deck);
+      t.salvageLeft = 0;
+      say(state, car, `Recyklace: ${best.length} ${best.length === 1 ? 'karta' : 'karty'} zpět do balíčku.`, 'good');
       return;
     }
     case 'slipstream': {
       if (!canSlipstream(state)) return 'Předjetí nelze.';
       const len = slipLength(state);
+      if (t.slipCount === 0) t.slipFrom = car.pos;
       t.slipCount++;
       moveBy(state, car, len);
-      log(state, `Předjetí (slipstream): +${len} pole.`, 'info', car.id);
+      say(state, car, `Předjetí (slipstream): +${len} pole.`, 'info');
       fx(state, 'slip', car.id, len);
       return;
     }
@@ -686,12 +901,13 @@ export function react(state: GameState, action: ReactAction): string | undefined
 export function discardCards(state: GameState, cardIds: number[]): string | undefined {
   const t = state.turn;
   if (!t || state.pending?.type !== 'discard') return 'Teď nelze.';
-  const p = state.cars[t.carId].player!;
+  const car = state.cars[t.carId];
+  const p = car.player!;
   const cards = p.hand.filter((c) => cardIds.includes(c.id));
   if (cards.some((c) => !isDiscardable(c))) return 'Stress ani Heat odhodit nelze.';
   p.hand = p.hand.filter((c) => !cards.includes(c));
-  p.discard.push(...cards);
-  if (cards.length) log(state, `Odhazuješ ${cards.length} ${cards.length === 1 ? 'kartu' : 'karty'}.`, 'info', t.carId);
+  for (const c of cards) toDiscard(p, c);
+  if (cards.length && car.isHuman) log(state, `Odhazuješ ${cards.length} ${cards.length === 1 ? 'kartu' : 'karty'}.`, 'info', t.carId);
   state.pending = undefined;
   t.step = 'done';
   return;
@@ -703,10 +919,10 @@ export interface CornerCheck {
   over: number;
 }
 
-/** Náhled zatáček pro danou jízdu (bez placení). */
-export function previewCorners(state: GameState, from: number, to: number, speed: number): CornerCheck[] {
+/** Náhled zatáček pro danou jízdu (bez placení). `bonus` = úprava limitu z karet. */
+export function previewCorners(state: GameState, from: number, to: number, speed: number, bonus = 0): CornerCheck[] {
   return cornersBetween(state, from, to).map((c) => {
-    const limit = effectiveLimit(state, c.idx);
+    const limit = effectiveLimit(state, c.idx) + bonus;
     return { abs: c.abs, limit, over: Math.max(0, speed - limit) };
   });
 }
@@ -724,28 +940,34 @@ export function evalCorners(checks: CornerCheck[], heat: number): { cost: number
 function checkCorners(state: GameState, car: Car) {
   const t = state.turn!;
   const p = car.player!;
+  const sponsorAt = state.event === 'sponsorEasy' ? 1 : 2;
   for (const c of cornersBetween(state, t.startPos, car.pos)) {
-    const limit = effectiveLimit(state, c.idx);
+    const limit = effectiveLimit(state, c.idx) + t.limitBonus;
     const over = t.speed - limit;
     if (over <= 0) {
-      log(state, `Zatáčka (limit ${limit}) v pohodě.`, 'good', car.id);
-      continue;
-    }
-    if (p.engine.length >= over) {
+      if (car.isHuman) log(state, `Zatáčka (limit ${limit}) v pohodě.`, 'good', car.id);
+    } else if (p.engine.length >= over) {
       payHeat(p, over);
-      log(state, `Zatáčka (limit ${limit}): platíš ${over} Heat.`, 'warn', car.id);
+      say(state, car, `Zatáčka (limit ${limit}): ${over} Heat.`, 'warn');
       fx(state, 'corner', car.id, over);
-      continue;
+    } else {
+      // Spin out
+      const paid = payHeat(p, over);
+      placeCar(state, car, c.abs, -Infinity);
+      const stress = p.gear <= 2 ? 1 : 2;
+      for (let i = 0; i < stress; i++) p.hand.push({ id: state.nextCardId++, kind: 'stress' });
+      p.gear = 1;
+      say(state, car, `SMYK v zatáčce (limit ${limit})! ${paid} Heat, ${stress} Stress, převod 1.`, 'bad');
+      fx(state, 'spin', car.id);
+      break;
     }
-    // Spin out
-    const paid = payHeat(p, over);
-    placeCar(state, car, c.abs, -Infinity);
-    const stress = p.gear <= 2 ? 1 : 2;
-    for (let i = 0; i < stress; i++) p.hand.push({ id: state.nextCardId++, kind: 'stress' });
-    p.gear = 1;
-    log(state, `SMYK v zatáčce (limit ${limit})! Platíš ${paid} Heat, dostáváš ${stress} Stress, převod 1.`, 'bad', car.id);
-    fx(state, 'spin', car.id);
-    break;
+    // Sponzorská karta za odvážný průjezd nebo průjezd díky předjetí (max 1 za zatáčku).
+    const viaSlip = t.slipFrom !== undefined && c.abs >= t.slipFrom;
+    if (over >= sponsorAt || viaSlip) {
+      p.hand.push(generateSponsor(state));
+      say(state, car, `Sponzorská karta za ${viaSlip ? 'předjetí v zatáčce' : 'odvážný průjezd'}!`, 'good');
+      fx(state, 'sponsor', car.id);
+    }
   }
 }
 
@@ -792,10 +1014,13 @@ export function humanCar(state: GameState): Car {
   return state.cars.find((c) => c.isHuman)!;
 }
 
-export function randomSeed(): number {
-  return Math.floor(Math.random() * 2 ** 31);
+/** Speciální karty auta (pro přenos do dalšího závodu šampionátu; bez sponzorských). */
+export function carSpecials(car: Car): Card[] {
+  const p = car.player;
+  if (!p) return [];
+  return [...p.deck, ...p.hand, ...p.play, ...p.discard].filter((c) => c.kind === 'special' && !c.oneTime);
 }
 
-export function sectorName(s: SectorType): string {
-  return SECTOR_INFO[s].name;
+export function randomSeed(): number {
+  return Math.floor(Math.random() * 2 ** 31);
 }

@@ -1741,3 +1741,226 @@ h4 {
     transition: none !important;
   }
 }
+
+/* ---------- Šampionát, nové prvky ---------- */
+
+.opponents {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 12px;
+  align-items: center;
+}
+
+.seg.three {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.setup .note {
+  margin: 8px 0 0;
+}
+
+.champ-banner {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #2b2213, var(--bg2));
+  border: 1px solid #5a4318;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 8px;
+}
+
+.champ-banner b {
+  font-family: var(--f-display);
+  font-size: 20px;
+  color: var(--text);
+}
+
+.champ-banner .ic {
+  color: var(--amber);
+}
+
+.standings-table {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  counter-reset: st;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.standings-table li {
+  counter-increment: st;
+  display: grid;
+  grid-template-columns: 26px 12px 1fr auto 40px;
+  gap: 8px;
+  align-items: center;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--bg2);
+  border: 1px solid var(--line);
+}
+
+.standings-table li::before {
+  content: counter(st) '.';
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: 18px;
+  color: var(--muted);
+}
+
+.standings-table li:first-child::before {
+  color: var(--amber);
+}
+
+.standings-table li i {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--c);
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.4);
+}
+
+.standings-table span {
+  min-width: 0;
+  font-weight: 600;
+}
+
+.standings-table small {
+  display: block;
+  font-weight: 400;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.3;
+}
+
+.standings-table em {
+  font-style: normal;
+  color: var(--good);
+  font-weight: 700;
+  font-size: 13px;
+}
+
+.standings-table b {
+  font-family: var(--f-display);
+  font-size: 22px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.standings-table li.me {
+  border-color: var(--amber);
+  background: linear-gradient(135deg, #2b2213, var(--bg2));
+}
+
+.champ h4 {
+  margin: 4px 0 0;
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+.mine {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.minecard {
+  background: none;
+  border: 2px solid transparent;
+  border-radius: 12px;
+  padding: 3px;
+}
+
+.minecard.on {
+  border-color: var(--bad);
+  box-shadow: 0 0 10px rgba(255, 77, 77, 0.4);
+}
+
+.garage-btns {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 8px;
+}
+
+.trophy {
+  text-align: center;
+}
+
+.trophy .cup {
+  width: 84px;
+  height: 84px;
+  margin: 12px auto 6px;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(circle at 40% 35%, #ffd166, var(--amber) 50%, #a86b00);
+  color: #2b1a00;
+  box-shadow: 0 0 30px rgba(255, 176, 32, 0.35);
+}
+
+.trophy .cup .ic {
+  width: 44px;
+  height: 44px;
+}
+
+.costrow,
+.abrow.cost {
+  color: #ff9e80;
+  font-size: 13px;
+}
+
+.costrow {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.abrow.cost .ic,
+.costrow .ic {
+  color: var(--accent);
+}
+
+.card .cost {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  font-family: var(--f-display);
+  font-weight: 700;
+  font-size: calc(var(--card-w) * 0.18);
+  color: #fff;
+  background: var(--accent-dk);
+  border-radius: 6px;
+  padding: 0 2px;
+}
+
+.card .cost .ic {
+  width: calc(var(--card-w) * 0.18);
+  height: calc(var(--card-w) * 0.18);
+}
+
+.card .star {
+  position: absolute;
+  top: 2px;
+  left: 3px;
+  color: var(--amber);
+}
+
+.card .star .ic {
+  width: calc(var(--card-w) * 0.2);
+  height: calc(var(--card-w) * 0.2);
+}
+
+.card.special.sponsor {
+  background:
+    repeating-linear-gradient(45deg, rgba(255, 210, 120, 0.06) 0 3px, transparent 3px 6px),
+    linear-gradient(170deg, #4a3714, #1c160c);
+  box-shadow: 0 2px 0 rgba(0, 0, 0, 0.6), inset 0 0 0 1.5px var(--amber);
+}

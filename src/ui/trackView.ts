@@ -1,7 +1,7 @@
 // SVG mapa trati: krajina, úseky, čísla polí, auta s animací, kamera (sledování / volný pohyb,
 // tažení jedním prstem, pinch zoom dvěma prsty, kolečko myši) a ťuknutí na pole/úsek/zatáčku.
 
-import { SECTOR_INFO } from '../engine/data';
+import { SECTOR_INFO, WEATHER_INFO } from '../engine/data';
 import { distToCorner, effectiveLimit } from '../engine/engine';
 import type { CarColor, GameState } from '../engine/types';
 import { bandPath, buildGeometry, nearestSpace, offsetPath, pointAt, spotPoint, type TrackGeometry } from './geometry';
@@ -286,7 +286,8 @@ export class TrackView {
       const type = state.sectors[i];
       const gEl = el('g', { class: 'tap sector-badge', 'data-sector': i }, root);
       el('circle', { cx: x, cy: y, r: 0.52, fill: '#14171a', stroke: SECTOR_INFO[type].color, 'stroke-width': 0.12 }, gEl);
-      el('use', { href: `#i-${type}`, x: x - 0.32, y: y - 0.32, width: 0.64, height: 0.64, color: SECTOR_INFO[type].color }, gEl);
+      const iconId = type === 'weather' && state.weather ? WEATHER_INFO[state.weather].icon : type;
+      el('use', { href: `#i-${iconId}`, x: x - 0.32, y: y - 0.32, width: 0.64, height: 0.64, color: SECTOR_INFO[type].color }, gEl);
     });
 
     this.planLayer = el('g', {}, this.svg);

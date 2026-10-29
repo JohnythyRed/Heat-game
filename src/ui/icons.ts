@@ -14,6 +14,11 @@ const SPRITE = [
   S('coolDiscard', '<path d="M10 4v12M4.8 7l10.4 6M4.8 13l10.4-6"/><path d="M14 20a6 6 0 0 0 6-6"/><path d="M20 18v-4h-4" transform="translate(0 0)"/>'),
   S('reduceStress', '<path d="M13 2L5 13h6l-1 9 8-11h-6z"/><path d="M3 21L21 3" stroke-width="2.6"/>'),
   S('scrap', '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="M6 7l1 13h10l1-13"/><path d="M10 11v6M14 11v6"/>'),
+  S('limitUp', '<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 1v3M12 20v3"/>'),
+  S('accelerate', '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l5-6"/><path d="M7 14h.01M9 10h.01M12 9h.01"/>'),
+  S('salvage', '<path d="M4 12a8 8 0 0 1 14-5l2 2"/><path d="M20 4v5h-5"/><path d="M20 12a8 8 0 0 1-14 5l-2-2"/><path d="M4 20v-5h5"/>'),
+  S('weather', '<path d="M7 18a4 4 0 0 1 0-8 6 6 0 0 1 11.5 1.5A3.5 3.5 0 0 1 18 18z"/>'),
+  S('sponsor', '<path d="M12 2l3 6 6 .9-4.5 4.3 1 6.3L12 16.5 6.5 19.5l1-6.3L3 8.9 9 8z" fill="currentColor" stroke="none"/>'),
   // Karty a zdroje
   S('heat', '<path d="M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-5 3-7 0 2 1 3 2 3 0-3 0-5 1-8z" fill="currentColor" stroke="none"/>'),
   S('plus', '<path d="M12 5v14M5 12h14" stroke-width="3"/>'),

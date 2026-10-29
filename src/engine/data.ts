@@ -1,6 +1,6 @@
 // Herní data: tratě (vlastní návrhy), speciality úseků, schopnosti karet, karty Legend.
 
-import type { AbilityType, CarColor, Corner, LegendCard, RaceLength, SectorType, Track, TrackDef, TrackSegment } from './types';
+import type { AbilityType, CarColor, Corner, EventType, LegendCard, Personality, RaceLength, SectorType, Track, TrackDef, TrackSegment, WeatherType } from './types';
 
 export const HAND_SIZE = 7;
 export const DEFAULT_LEGEND_DIST = 4;
@@ -219,9 +219,53 @@ export const SECTOR_INFO: Record<SectorType, SectorInfo> = {
   turbo: { name: 'Turbo zóna', short: 'Turbo', desc: 'Boost v tomto úseku je zdarma (bez Heat).', color: '#ffca28' },
   wet: { name: 'Mokrý asfalt', short: 'Mokro', desc: 'Zatáčka na konci úseku má limit o 1 nižší.', color: '#42a5f5' },
   fresh: { name: 'Nový asfalt', short: 'Grip', desc: 'Zatáčka na konci úseku má limit o 1 vyšší.', color: '#66bb6a' },
+  weather: { name: 'Počasí', short: 'Počasí', desc: 'V tomto úseku platí efekt dnešního počasí.', color: '#ce93d8' },
 };
 
-export const SECTOR_TYPES = Object.keys(SECTOR_INFO) as SectorType[];
+/** Běžné speciality úseků (úseky „počasí“ se přidávají zvlášť, když je počasí zapnuté). */
+export const SECTOR_TYPES = (Object.keys(SECTOR_INFO) as SectorType[]).filter((t) => t !== 'weather');
+
+export type WeatherSectorEffect = 'noSlip' | 'slip2' | 'noCool' | 'cool1';
+
+export interface WeatherInfo {
+  name: string;
+  start: string;
+  sector: WeatherSectorEffect;
+  sectorDesc: string;
+  icon: string;
+}
+
+export const WEATHER_INFO: Record<WeatherType, WeatherInfo> = {
+  rain: { name: 'Déšť', start: '+1 Stress do balíčku', sector: 'noSlip', sectorDesc: 'Spršky vody: odtud nelze předjíždět.', icon: 'wet' },
+  storm: { name: 'Bouřlivý vítr', start: '−1 Stress z balíčku', sector: 'slip2', sectorDesc: 'Poryvy: předjetí je o 2 pole delší.', icon: 'wind' },
+  heatwave: { name: 'Vedro', start: '3 Heat zamíchané do balíčku', sector: 'noCool', sectorDesc: 'Rozpálený asfalt: žádné chlazení z převodu ani Adrenalinu.', icon: 'heat' },
+  sunny: { name: 'Slunečno', start: '+1 Heat do motoru', sector: 'noCool', sectorDesc: 'Žár: žádné chlazení z převodu ani Adrenalinu.', icon: 'fresh' },
+  frost: { name: 'Mráz', start: '−1 Heat z motoru', sector: 'cool1', sectorDesc: 'Studený vzduch: chlazení o 1 navíc.', icon: 'cool' },
+  overcast: { name: 'Zataženo', start: '3 Heat do odhazovacího balíčku', sector: 'cool1', sectorDesc: 'Chladno: chlazení o 1 navíc.', icon: 'fog' },
+};
+
+export const WEATHER_TYPES = Object.keys(WEATHER_INFO) as WeatherType[];
+
+export const EVENT_INFO: Record<EventType, { name: string; desc: string }> = {
+  startGear2: { name: 'Letmý start', desc: 'Všichni začínají na 2. převodu.' },
+  hand8: { name: 'Velký box', desc: 'Ruka má 8 karet místo 7.' },
+  extraHeat: { name: 'Nové motory', desc: 'Každý má v motoru o 1 Heat navíc.' },
+  sponsorEasy: { name: 'Štědří sponzoři', desc: 'Sponzorskou kartu dostaneš už za průjezd zatáčkou o 1 nad limit.' },
+  doublePoints: { name: 'Velká cena', desc: 'Za tento závod jsou dvojnásobné body.' },
+  sponsorStart: { name: 'Mediální den', desc: 'Každý začíná s jednou sponzorskou kartou v ruce.' },
+};
+
+export const EVENT_TYPES = Object.keys(EVENT_INFO) as EventType[];
+
+export const PERSONALITY_INFO: Record<Personality, { name: string; desc: string }> = {
+  aggressive: { name: 'agresivní', desc: 'Riskuje, často boostuje a jde do zatáček nad limit.' },
+  cautious: { name: 'opatrný', desc: 'Šetří Heat a smyku se vyhýbá za každou cenu.' },
+  tactician: { name: 'taktik', desc: 'Hledá předjetí a dojezd, hraje na pozici.' },
+};
+
+/** Body za umístění v šampionátu. */
+export const CHAMP_POINTS = [9, 6, 4, 3, 2, 1];
+export const CHAMP_RACES = 4;
 
 export interface AbilityInfo {
   name: string;
@@ -274,6 +318,24 @@ export const ABILITY_INFO: Record<AbilityType, AbilityInfo> = {
     single: [1, 3],
     weight: 0.6,
     desc: (x) => `Vezmi ${x} ${x === 1 ? 'kartu' : 'karty'} z vrchu balíčku a rovnou je odhoď.`,
+  },
+  limitUp: {
+    name: 'Brzdy',
+    single: [1, 2],
+    weight: 1.4,
+    desc: (x) => `V tomto tahu máš ve všech zatáčkách limit o ${x} vyšší.`,
+  },
+  accelerate: {
+    name: 'Zrychlení',
+    single: [1, 1],
+    weight: 1.5,
+    desc: (x) => `Po pohybu můžeš přidat +${x} rychlosti za každou kartu, kterou máš v tomto tahu zahranou (i otočenou). Zvyšuje rychlost i pro zatáčky.`,
+  },
+  salvage: {
+    name: 'Recyklace',
+    single: [1, 3],
+    weight: 0.8,
+    desc: (x) => `Vrať až ${x} ${x === 1 ? 'nejlepší kartu' : 'nejlepší karty'} z odhazu zpět do balíčku a zamíchej ho.`,
   },
 };
 

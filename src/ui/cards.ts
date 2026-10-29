@@ -13,6 +13,9 @@ const ABBR: Record<string, string> = {
   coolDiscard: 'Chl. odh.',
   reduceStress: 'Stres −',
   scrap: 'Koš',
+  limitUp: 'Brzdy',
+  accelerate: 'Zrychl.',
+  salvage: 'Recykl.',
 };
 
 function speedBadge(c: Card): string {
@@ -30,15 +33,20 @@ export function cardFace(c: Card): string {
       return `<span class="corner-v">${c.value}</span><b>${c.value}</b><i class="lbl">Start</i>`;
     case 'basic':
       return `<span class="corner-v">${c.value}</span><b>${c.value}</b><i class="lbl">Rychlost</i>`;
-    case 'special':
-      return `${speedBadge(c)}<span class="abil">${(c.abilities ?? [])
-        .map((a) => `<span class="ab">${icon(a.type)}${a.type === 'doubleSlip' ? '' : `<em>${a.x}</em>`}</span>`)
+    case 'special': {
+      const cost = c.cost ? `<span class="cost">${icon(c.cost.heat ? 'heat' : 'scrap')}${c.cost.heat ?? c.cost.scrap}</span>` : '';
+      const star = c.oneTime ? `<span class="star">${icon('sponsor')}</span>` : '';
+      return `${star}${cost}${speedBadge(c)}<span class="abil">${(c.abilities ?? [])
+        .map((a) => `<span class="ab">${icon(a.type)}${a.type === 'doubleSlip' || a.type === 'accelerate' ? '' : `<em>${a.x}</em>`}</span>`)
         .join('')}</span>`;
+    }
   }
 }
 
 export function cardHtml(c: Card, cls = '', attrs = ''): string {
-  return `<button class="card ${c.kind} ${cls}" data-card="${c.id}" ${attrs}>${cardFace(c)}</button>`;
+  // Statická karta (uvnitř jiného tlačítka) nesmí být <button> – vnořená tlačítka prohlížeč rozbije.
+  const tag = cls.includes('static') ? 'div' : 'button';
+  return `<${tag} class="card ${c.kind}${c.oneTime ? ' sponsor' : ''} ${cls}" data-card="${c.id}" ${attrs}>${cardFace(c)}</${tag}>`;
 }
 
 /** Krátký textový popis řádků schopností (pro draft a detail). */
@@ -81,7 +89,12 @@ export function cardDetail(c: Card): string {
       break;
     case 'special':
       speed = c.plus ? `Rychlost ${'+'.repeat(c.plus)} (${c.plus === 1 ? 'jedna náhodná karta' : 'dvě náhodné karty'} 1–4)` : `Rychlost ${c.value}`;
-      body = abilityRows(c);
+      body =
+        (c.oneTime ? '<p>Sponzorská karta: po zahrání (nebo odhození) odchází ze hry.</p>' : '') +
+        (c.cost
+          ? `<div class="abrow cost">${icon(c.cost.heat ? 'heat' : 'scrap')}<div><b>Povinná cena</b><span>${c.cost.heat ? `Při odhalení zaplatíš ${c.cost.heat} Heat. Když nemáš, karta jde do odhazu a místo ní se otočí náhodná karta (+).` : `Při odhalení odhodíš ${c.cost.scrap} ${c.cost.scrap === 1 ? 'kartu' : 'karty'} z vrchu balíčku.`}</span></div></div>`
+          : '') +
+        abilityRows(c);
       break;
   }
   return `<div class="detail">

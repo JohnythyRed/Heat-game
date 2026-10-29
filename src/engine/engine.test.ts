@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { LONG_TRACKS, TRACKS } from './data';
 import {
   advance,
+  carSpecials,
+  generateSponsor,
   canSlipstream,
   createGame,
   discardCards,
@@ -225,6 +227,146 @@ describe('Garáž a speciální karty', () => {
   });
 });
 
+describe('nové schopnosti a ceny', () => {
+  it('Brzdy zvednou limit, Zrychlení přidá rychlost za každou kartu', () => {
+    const s = testGame({}, 'cool');
+    parkBots(s);
+    const car = humanCar(s);
+    const p = car.player!;
+    car.pos = 8; // zatáčka limit 5 za polem 11
+    p.gear = 2;
+    const engine = p.engine.length;
+    const hand = setHand(s, [special(3, { type: 'limitUp', x: 2 }, { type: 'accelerate', x: 1 }), 4, 1, 1, 1, 1, 1]);
+    submitPlan(s, 0, 2, [hand[0].id, hand[1].id]);
+    runUntilPending(s);
+    expect(s.turn!.speed).toBe(7);
+    expect(s.turn!.accel).toBe(2);
+    react(s, 'accelerate');
+    expect(s.turn!.speed).toBe(9);
+    expect(car.pos).toBe(17);
+    react(s, 'continue');
+    runUntilPending(s);
+    expect(p.engine.length).toBe(engine - 2); // limit 5 + 2 = 7, rychlost 9
+  });
+
+  it('nezaplacená cena Heat: karta jde do odhazu a místo ní se otáčí', () => {
+    const s = testGame();
+    parkBots(s);
+    const car = humanCar(s);
+    const p = car.player!;
+    car.pos = 0;
+    p.engine = [];
+    p.deck = [{ id: 1, kind: 'basic', value: 2 }];
+    const hand = setHand(s, [{ id: 0, kind: 'special', value: 6, cost: { heat: 1 }, abilities: [{ type: 'draft', x: 1 }] }, 1, 1, 1, 1, 1, 1]);
+    submitPlan(s, 0, 1, [hand[0].id]);
+    runUntilPending(s);
+    expect(s.turn!.speed).toBe(2);
+    expect(s.turn!.draftLeft).toBe(0);
+  });
+
+  it('Recyklace vrátí nejlepší karty z odhazu do balíčku', () => {
+    const s = testGame();
+    parkBots(s);
+    const p = humanCar(s).player!;
+    p.deck = [];
+    p.discard = [{ id: 1, kind: 'basic', value: 1 }, { id: 2, kind: 'basic', value: 4 }, { id: 3, kind: 'heat' }];
+    const hand = setHand(s, [special(1, { type: 'salvage', x: 1 }), 1, 1, 1, 1, 1, 1]);
+    submitPlan(s, 0, 1, [hand[0].id]);
+    runUntilPending(s);
+    react(s, 'salvage');
+    expect(p.deck.map((c) => c.id)).toEqual([2]);
+  });
+
+  it('sponzorská karta za průjezd o 2+ nad limit, po zahrání zmizí', () => {
+    const s = testGame({}, 'cool');
+    parkBots(s);
+    const car = humanCar(s);
+    const p = car.player!;
+    car.pos = 8;
+    p.gear = 2;
+    const hand = setHand(s, [4, 4, 1, 1, 1, 1, 1]);
+    submitPlan(s, 0, 2, [hand[0].id, hand[1].id]);
+    runUntilPending(s);
+    react(s, 'continue');
+    runUntilPending(s);
+    const sponsor = p.hand.find((c) => c.oneTime);
+    expect(sponsor).toBeTruthy();
+    // zahraj sponzora a ověř, že po tahu není nikde
+    discardCards(s, []);
+    runUntilPending(s);
+    s.phase = 'plan';
+    s.turnOrder = [0];
+    submitPlan(s, 0, 1, [sponsor!.id]);
+    runUntilPending(s);
+    while (s.pending) {
+      if (s.pending.type === 'react') react(s, 'continue');
+      else discardCards(s, []);
+      runUntilPending(s);
+    }
+    expect([...p.deck, ...p.hand, ...p.discard, ...p.play].some((c) => c.id === sponsor!.id)).toBe(false);
+    expect(generateSponsor(s).oneTime).toBe(true);
+  });
+});
+
+describe('počasí, události a šampionát', () => {
+  it('počasí upraví start a přidá úseky počasí', () => {
+    for (let seed = 1; seed < 30; seed++) {
+      const s = createGame(settings({ seed, weather: true }));
+      expect(s.weather).toBeTruthy();
+      expect(s.sectors.filter((x) => x === 'weather').length).toBeGreaterThanOrEqual(1);
+      const p = humanCar(s).player!;
+      const all = [...p.hand, ...p.deck, ...p.discard];
+      const stress = all.filter((c) => c.kind === 'stress').length;
+      if (s.weather === 'rain') expect(stress).toBe(s.track.stress + 1);
+      if (s.weather === 'storm') expect(stress).toBe(s.track.stress - 1);
+      if (s.weather === 'sunny') expect(p.engine.length).toBe(s.track.heat + 1);
+      if (s.weather === 'frost') expect(p.engine.length).toBe(s.track.heat - 1);
+      if (s.weather === 'overcast') expect(p.discard.length).toBe(3);
+    }
+  });
+
+  it('události: 2. převod, ruka 8, Heat navíc', () => {
+    expect(humanCar(createGame(settings({ event: 'startGear2' }))).player!.gear).toBe(2);
+    expect(humanCar(createGame(settings({ event: 'hand8' }))).player!.hand.length).toBe(8);
+    expect(humanCar(createGame(settings({ event: 'extraHeat' }))).player!.engine.length).toBe(7);
+  });
+
+  it('přenesené karty a pořadí na roštu', () => {
+    const card = special(3, { type: 'draft', x: 2 });
+    const s = createGame(settings({ garage: true, bots: 3 }), { specials: { 0: [card] }, grid: [3, 2, 1, 0] });
+    expect(s.phase).toBe('plan');
+    expect(carSpecials(humanCar(s)).length).toBe(1);
+    expect(s.cars[3].pos).toBe(-1);
+    expect(humanCar(s).pos).toBe(-2);
+    expect(humanCar(s).spot).toBe(1);
+  });
+
+  it('piloti dojedou závod a v Garáži dostanou karty', () => {
+    for (const seed of [1, 2]) {
+      const s = createGame(settings({ seed, botType: 'mix', bots: 5, garage: true, weather: true }));
+      const pilots = s.cars.filter((c) => c.personality);
+      expect(pilots.length).toBe(3);
+      for (const c of pilots) expect(carSpecials(c).length).toBe(3);
+      for (let i = 0; i < 3; i++) pickDraft(s, s.draft!.offer[0].id);
+      let guard = 0;
+      while (s.phase !== 'gameover' && guard++ < 30000) {
+        if (s.phase === 'plan') {
+          const p = humanCar(s).player!;
+          const gear = (p.engine.length < 2 ? 1 : 2) as Gear;
+          const opt = shiftOptions(p).find((o) => o.gear === gear && o.allowed) ?? shiftOptions(p).find((o) => o.allowed)!;
+          const playable = p.hand.filter(isPlayable);
+          const ids = isClutteredForGear(p, opt.gear) ? playable.map((c) => c.id) : playable.slice(0, opt.gear).map((c) => c.id);
+          submitPlan(s, 0, opt.gear, ids);
+        } else if (s.pending?.type === 'react') react(s, 'continue');
+        else if (s.pending?.type === 'discard') discardCards(s, []);
+        else advance(s);
+      }
+      expect(s.phase).toBe('gameover');
+      expect(s.results.length).toBe(6);
+    }
+  });
+});
+
 describe('speciality úseků', () => {
   it('úsek končí zatáčkou se stejným indexem', () => {
     const s = testGame();
@@ -402,7 +544,7 @@ describe('pohyb a zatáčky', () => {
     b.pos = finishPos(s) - 1;
     s.turn = {
       carId: 0, startPos: car.pos, speed: 3, boostUsed: false, adrenaline: false, adrenalineMoveUsed: false,
-      draftLeft: 0, scrapLeft: 0, slipBoost: 0, slipMax: 1, slipCount: 0, step: 'react',
+      draftLeft: 0, scrapLeft: 0, slipBoost: 0, slipMax: 1, slipCount: 0, limitBonus: 0, accel: 0, salvageLeft: 0, step: 'react',
     };
     expect(canSlipstream(s)).toBe(false);
   });

@@ -10,7 +10,10 @@ export type AbilityType =
   | 'coolHand' // Chlazení z ruky X: Heat z ruky do motoru
   | 'coolDiscard' // Chlazení z odhazu X: Heat z odhazovacího balíčku do motoru
   | 'reduceStress' // Zbavení stresu X: Stress z ruky do odhazu
-  | 'scrap'; // Koš X: X karet z vrchu balíčku do odhazu
+  | 'scrap' // Koš X: X karet z vrchu balíčku do odhazu
+  | 'limitUp' // Limit X: tento tah máš v zatáčkách limit o X vyšší
+  | 'accelerate' // Zrychlení: +X rychlosti za každou kartu v play area
+  | 'salvage'; // Recyklace X: až X karet z odhazu zpět do balíčku
 
 export interface Ability {
   type: AbilityType;
@@ -25,6 +28,10 @@ export interface Card {
   /** Počet symbolů „+“ (speciální karty místo čísla, 1–2). */
   plus?: number;
   abilities?: Ability[];
+  /** Povinná cena při odhalení: Heat z motoru (nezaplatíš-li, karta se nahradí „+“) a Koš z balíčku. */
+  cost?: { heat?: number; scrap?: number };
+  /** Sponzorská karta: po použití (nebo odhození) odchází ze hry. */
+  oneTime?: boolean;
 }
 
 export type Gear = 1 | 2 | 3 | 4;
@@ -40,11 +47,16 @@ export interface PlayerState {
   plan?: { gear: Gear; cardIds: number[]; cluttered: boolean };
 }
 
+/** Povaha pilota (bot hrající s kartami). */
+export type Personality = 'aggressive' | 'cautious' | 'tactician';
+
 export interface Car {
   id: number;
   name: string;
   color: CarColor;
   isHuman: boolean;
+  /** Bot s kartami (pilot) a jeho povaha; Legendy ani hráč ji nemají. */
+  personality?: Personality;
   /** Absolutní pozice (počet polí od startovní čáry, může přesáhnout délku kola). */
   pos: number;
   /** 0 = místo u Race Line (vpředu), 1 = vnější místo. */
@@ -96,7 +108,15 @@ export interface Track extends TrackDef {
 }
 
 /** Speciality úseků (sektor = pole mezi dvěma zatáčkami, končí zatáčkou se stejným indexem). */
-export type SectorType = 'wind' | 'fog' | 'gravel' | 'tunnel' | 'cool' | 'turbo' | 'wet' | 'fresh';
+export type SectorType = 'wind' | 'fog' | 'gravel' | 'tunnel' | 'cool' | 'turbo' | 'wet' | 'fresh' | 'weather';
+
+/** Počasí na celý závod: upraví start a úseky typu „weather“. */
+export type WeatherType = 'rain' | 'storm' | 'heatwave' | 'sunny' | 'frost' | 'overcast';
+
+/** Událost závodu v šampionátu. */
+export type EventType = 'startGear2' | 'hand8' | 'extraHeat' | 'sponsorEasy' | 'doublePoints' | 'sponsorStart';
+
+export type BotType = 'legends' | 'pilots' | 'mix';
 
 /** Jedna karta balíčku Legend: pro každou barvu Top Speed a Diamond (0–3). */
 export type LegendCard = Record<CarColor, { speed: number; diamond: number }>;
@@ -112,6 +132,17 @@ export interface Settings {
   garage: boolean;
   /** Krátký (≈16–25 tahů) nebo dlouhý (≈22–36 tahů) závod. */
   length: RaceLength;
+  botType?: BotType;
+  weather?: boolean;
+  event?: EventType;
+}
+
+/** Co si auta přinášejí z předchozího závodu šampionátu. */
+export interface Carry {
+  /** Speciální karty podle id auta (nahradí startovní upgrady i draft). */
+  specials: Record<number, Card[]>;
+  /** Pořadí na startovním roštu (id aut od pole position). */
+  grid: number[];
 }
 
 export interface TurnCtx {
@@ -127,6 +158,12 @@ export interface TurnCtx {
   /** Kolikrát se smí slipstreamovat (1 + Dvojitá předjetí). */
   slipMax: number;
   slipCount: number;
+  limitBonus: number;
+  /** Rychlost, kterou přidá Zrychlení (0 = už použito / není). */
+  accel: number;
+  salvageLeft: number;
+  /** Pozice před prvním předjetím (pro sponzorské karty za průjezd zatáčkou díky předjetí). */
+  slipFrom?: number;
   step: 'react' | 'corner' | 'discard' | 'done';
 }
 
@@ -142,16 +179,19 @@ export interface LogEntry {
 /** Událost pro UI (animace, efekty). */
 export interface FxEvent {
   n: number;
-  type: 'spin' | 'finish' | 'boost' | 'slip' | 'corner' | 'draft';
+  type: 'spin' | 'finish' | 'boost' | 'slip' | 'corner' | 'draft' | 'sponsor';
   carId: number;
   value?: number;
 }
 
 export interface GameState {
-  version: 2;
+  version: 3;
   settings: Settings;
   track: Track;
   sectors: SectorType[];
+  weather?: WeatherType;
+  event?: EventType;
+  handSize: number;
   cars: Car[];
   round: number;
   phase: 'draft' | 'plan' | 'resolve' | 'gameover';

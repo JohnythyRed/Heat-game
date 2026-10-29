@@ -1,9 +1,25 @@
 import './ui/styles.css';
-import { ABILITY_INFO, COLOR_NAMES, COLORS, DIFFICULTIES, getTrack, LONG_TRACKS, SECTOR_INFO, TRACKS } from './engine/data';
+import { champGrid, champPick, champRace, champStandings, createChamp, finishChampRace, MAX_SPECIALS, openGarage, racePoints, type Champ } from './engine/champ';
+import {
+  ABILITY_INFO,
+  CHAMP_RACES,
+  COLOR_NAMES,
+  COLORS,
+  DIFFICULTIES,
+  EVENT_INFO,
+  getTrack,
+  LONG_TRACKS,
+  PERSONALITY_INFO,
+  SECTOR_INFO,
+  TRACKS,
+  WEATHER_INFO,
+} from './engine/data';
 import {
   advance,
   boostCost,
+  canAccelerate,
   canAdrenalineMove,
+  canSalvage,
   canBoost,
   canScrap,
   canSlipstream,
@@ -33,21 +49,25 @@ import {
   shiftOptions,
   slipLength,
   submitPlan,
+  sumAbility,
   type ReactAction,
 } from './engine/engine';
-import type { Card, CarColor, GameState, Gear, RaceLength, Settings, Track } from './engine/types';
+import type { BotType, Card, CarColor, GameState, Gear, RaceLength, Settings, Track } from './engine/types';
 import { abilityRows, cardDetail, cardHtml } from './ui/cards';
 import { buildGeometry } from './ui/geometry';
 import { icon, installIcons } from './ui/icons';
 import { CAR_FILL, carSvg, TrackView } from './ui/trackView';
 
-const SAVE_KEY = 'heat-save-v2';
+const SAVE_KEY = 'heat-save-v3';
 const PREFS_KEY = 'heat-prefs-v2';
+const CHAMP_KEY = 'heat-champ-v1';
 
 const app = document.getElementById('app')!;
 let state: GameState | null = null;
 let view: TrackView | null = null;
 let timer = 0;
+let champ: Champ | null = load<Champ>(CHAMP_KEY);
+if (champ?.version !== 1) champ = null;
 
 type Overlay = null | 'log' | 'menu' | 'help' | 'info';
 
@@ -64,6 +84,8 @@ const ui = {
   fxSeen: 0,
   error: '',
   speedShown: -1,
+  champSel: null as number | null,
+  champReplace: null as number | null,
 };
 
 interface Prefs {
@@ -74,6 +96,9 @@ interface Prefs {
   fast: boolean;
   garage: boolean;
   length: RaceLength;
+  mode: 'race' | 'champ';
+  botType: BotType;
+  weather: boolean;
 }
 
 const prefs: Prefs = {
@@ -84,6 +109,9 @@ const prefs: Prefs = {
   fast: false,
   garage: true,
   length: 'short',
+  mode: 'race',
+  botType: 'mix',
+  weather: true,
   ...load<Partial<Prefs>>(PREFS_KEY),
 };
 if (!TRACKS.some((t) => t.id === prefs.trackId)) prefs.trackId = TRACKS[0].id;
@@ -139,17 +167,26 @@ function renderSetup() {
   state = null;
   view = null;
   const saved = load<GameState>(SAVE_KEY);
-  const canResume = saved && saved.version === 2 && saved.phase !== 'gameover';
+  const canResume = saved && saved.version === 3 && saved.phase !== 'gameover';
+  const champActive = champ && champ.stage !== 'done';
   const list = prefs.length === 'long' ? LONG_TRACKS : TRACKS;
   const sel = getTrack(prefs.trackId, prefs.length);
   app.innerHTML = `
     <div class="setup">
       <header class="hero">
-        <div class="logo"><span class="heat">HEAT</span><span class="sub">závod proti Legendám</span></div>
+        <div class="logo"><span class="heat">HEAT</span><span class="sub">karetní závody pro telefon</span></div>
         <div class="hero-track">${trackThumb(sel, 'thumb hero-thumb')}</div>
       </header>
-      ${canResume ? `<button class="primary big" data-action="resume">${icon('play')} Pokračovat v rozehraném závodě</button>` : ''}
+      ${champActive ? `<button class="primary big" data-action="resume">${icon('play')} Pokračovat v šampionátu (${champ!.idx + 1}/${CHAMP_RACES})</button>`
+        : canResume ? `<button class="primary big" data-action="resume">${icon('play')} Pokračovat v rozehraném závodě</button>` : ''}
       <section>
+        <h2>Režim</h2>
+        <div class="seg two">
+          <button class="${prefs.mode === 'race' ? 'on' : ''}" data-action="mode" data-v="race">Jeden závod<small>vybraná trať</small></button>
+          <button class="${prefs.mode === 'champ' ? 'on' : ''}" data-action="mode" data-v="champ">Šampionát<small>${CHAMP_RACES} náhodné tratě, body</small></button>
+        </div>
+      </section>
+      <section ${prefs.mode === 'champ' ? 'hidden' : ''}>
         <h2>Trať <small>3 kola</small></h2>
         <div class="tracks" id="tracks">
           ${list.map((t) => `<button class="trackcard ${prefs.trackId === t.id ? 'on' : ''}" data-action="track" data-v="${t.id}">
@@ -167,24 +204,36 @@ function renderSetup() {
           <button class="${prefs.length === 'long' ? 'on' : ''}" data-action="length" data-v="long">Dlouhý<small>≈ 22–36 tahů</small></button>
         </div>
       </section>
-      <section class="row2">
-        <div>
-          <h2>Soupeři</h2>
+      <section>
+        <h2>Soupeři</h2>
+        <div class="opponents">
           <div class="stepper">
             <button data-action="bots" data-v="-1" aria-label="Méně soupeřů">−</button>
             <b>${prefs.bots}</b>
             <button data-action="bots" data-v="1" aria-label="Více soupeřů">+</button>
           </div>
+          <div class="seg three">
+            ${(['legends', 'pilots', 'mix'] as BotType[]).map((b) => `<button class="${prefs.botType === b ? 'on' : ''}" data-action="bottype" data-v="${b}">${{ legends: 'Legendy', pilots: 'Piloti', mix: 'Mix' }[b]}</button>`).join('')}
+          </div>
         </div>
-        <div>
+        <p class="note">${{ legends: 'Legendy jezdí podle karet Legend jako v deskovce: rychle na rovinkách, opatrně v zatáčkách.', pilots: 'Piloti hrají s kartami jako ty a mají povahu: agresivní, opatrný nebo taktik.', mix: 'Napůl piloti s kartami, napůl Legendy.' }[prefs.botType]}</p>
+      </section>
+      <section class="row2">
+        <div ${prefs.mode === 'champ' ? 'hidden' : ''}>
           <h2>Garáž</h2>
           <button class="toggle ${prefs.garage ? 'on' : ''}" data-action="garage" aria-pressed="${prefs.garage}">
             <span class="knob"></span><span>${prefs.garage ? 'Speciální karty' : 'Základní hra'}</span>
           </button>
         </div>
+        <div>
+          <h2>Počasí</h2>
+          <button class="toggle ${prefs.weather ? 'on' : ''}" data-action="weather" aria-pressed="${prefs.weather}">
+            <span class="knob"></span><span>${prefs.weather ? 'Náhodné' : 'Vypnuto'}</span>
+          </button>
+        </div>
       </section>
       <section>
-        <h2>Obtížnost Legend</h2>
+        <h2>Obtížnost soupeřů</h2>
         <div class="seg">
           ${DIFFICULTIES.map((d) => `<button class="${prefs.botBonus === d.bonus ? 'on' : ''}" data-action="diff" data-v="${d.bonus}">${d.label}</button>`).join('')}
         </div>
@@ -198,7 +247,7 @@ function renderSetup() {
       </section>
       <div class="setup-foot">
         <button class="link" data-action="help">${icon('info')} Jak se hraje</button>
-        <button class="primary big" data-action="start">Na start!</button>
+        <button class="primary big" data-action="start">${prefs.mode === 'champ' ? 'Začít šampionát' : 'Na start!'}</button>
       </div>
     </div>
     <div id="overlay"></div>`;
@@ -217,12 +266,28 @@ function startGame() {
     seed: randomSeed(),
     garage: prefs.garage,
     length: prefs.length,
+    botType: prefs.botType,
+    weather: prefs.weather,
   };
-  state = createGame(settings);
+  if (prefs.mode === 'champ') {
+    const { trackId: _t, seed: _s, ...base } = settings;
+    champ = createChamp(base, randomSeed());
+    store(CHAMP_KEY, champ);
+    state = champRace(champ, randomSeed());
+  } else {
+    champ = null;
+    store(CHAMP_KEY, null);
+    state = createGame(settings);
+  }
+  startState();
+}
+
+function startState() {
   ui.round = -1;
   ui.pin = null;
   ui.draftSel = null;
-  if (state.phase === 'draft') renderDraft();
+  save();
+  if (state!.phase === 'draft') renderDraft();
   else mountGame();
 }
 
@@ -234,6 +299,7 @@ function renderDraft() {
   app.innerHTML = `
     <div class="draft">
       <header>
+        ${champ ? `<div class="champ-banner">${champBanner()}</div>` : ''}
         <div class="eyebrow">Garáž · výběr ${d.pick} / ${DRAFT_PICKS}</div>
         <h1>Vyber si kartu do balíčku</h1>
         <p>Speciální karty nahradí startovní upgrady. Podržením karty kdykoli ve hře uvidíš její popis.</p>
@@ -242,8 +308,7 @@ function renderDraft() {
         ${d.offer.map((c) => `<button class="offer ${ui.draftSel === c.id ? 'on' : ''}" data-action="draftsel" data-v="${c.id}">
           <div class="offer-card">${cardHtml(c, 'static big')}</div>
           <div class="offer-text">
-            <div class="spd">${c.plus ? `Rychlost ${'+'.repeat(c.plus)} <small>(náhodně ${c.plus === 1 ? '1–4' : '2–8'})</small>` : `Rychlost ${c.value}`}</div>
-            ${abilityRows(c)}
+            ${offerText(c)}
           </div>
         </button>`).join('')}
       </div>
@@ -290,7 +355,8 @@ function mountGame() {
 }
 
 function save() {
-  if (state) store(SAVE_KEY, state.phase === 'gameover' ? null : state);
+  // V šampionátu necháme uložený i dojetý závod, aby se po návratu daly zapsat body.
+  if (state) store(SAVE_KEY, state.phase === 'gameover' && !champ ? null : state);
 }
 
 /** Posouvá vyhodnocení kola po jednom autě s pauzou na animaci. */
@@ -350,7 +416,9 @@ function render() {
     const sec = SECTOR_INFO[s.sectors[secI]];
     hud.innerHTML = `
       ${nc ? `<button class="hud-chip" data-action="corner" data-v="${nc.idx}"><span class="sign">${effectiveLimit(s, nc.idx)}</span>zatáčka za ${nc.abs - me.pos + 1}</button>` : `<span class="hud-chip">${icon('flag')} cíl za ${finishPos(s) - me.pos}</span>`}
-      <button class="hud-chip" data-action="sector" data-v="${secI}" style="--sc:${sec.color}">${icon(s.sectors[secI])}${sec.short}</button>`;
+      <button class="hud-chip" data-action="sector" data-v="${secI}" style="--sc:${sec.color}">${icon(sectorIcon(s.sectors[secI]))}${sec.short}</button>
+      ${s.weather ? `<button class="hud-chip" data-action="weatherinfo" style="--sc:#ce93d8">${icon(WEATHER_INFO[s.weather].icon)}${WEATHER_INFO[s.weather].name}</button>` : ''}
+      ${s.event ? `<button class="hud-chip" data-action="eventinfo" style="--sc:#ffb020">${icon('flag')}${EVENT_INFO[s.event].name}</button>` : ''}`;
   }
 
   // Palubní deska
@@ -414,9 +482,9 @@ function handHtml(cards: Card[], mode: 'plan' | 'discard' | 'view') {
     .join('')}</div>`;
 }
 
-function cornersHtml(from: number, to: number, speed: number, heat: number, label = ''): string {
+function cornersHtml(from: number, to: number, speed: number, heat: number, label = '', bonus = 0): string {
   const s = state!;
-  const checks = previewCorners(s, from, to, speed);
+  const checks = previewCorners(s, from, to, speed, bonus);
   if (!checks.length) return '';
   const ev = evalCorners(checks, heat);
   const parts = checks.map((c) => `<span class="cz ${c.over ? 'over' : 'ok'}"><span class="sign">${c.limit}</span>${c.over ? `${icon('heat')}${c.over}` : 'OK'}</span>`);
@@ -445,7 +513,7 @@ function renderPanel() {
           const c = s.cars[id];
           return `<li class="${c.isHuman ? 'me' : ''}"><i style="--c:${CAR_FILL[c.color]}"></i>${esc(c.name)}</li>`;
         }).join('')}</ol>
-        <button class="primary big" data-action="newgame">Nový závod</button>
+        ${champ ? `<button class="primary big" data-action="champnext">Výsledky šampionátu ${icon('play')}</button>` : '<button class="primary big" data-action="newgame">Nový závod</button>'}
       </div>`;
     return;
   }
@@ -464,9 +532,16 @@ function renderPanel() {
       const k = sel.reduce((a, c) => a + plusCount(c), 0);
       const min = fixed + k;
       const max = fixed + 4 * k;
-      const heat = p.engine.length - opt.cost;
+      const costHeat = sel.reduce((a, c) => a + (c.cost?.heat ?? 0), 0);
+      const heat = p.engine.length - opt.cost - costHeat;
+      const bonus = sumAbility(sel, 'limitUp');
+      const notes = [
+        costHeat ? `${icon('heat')}${costHeat} cena karet${heat < 0 ? ' – <b>nemáš dost, karta se nahradí +</b>' : ''}` : '',
+        bonus ? `limity zatáček +${bonus}` : '',
+      ].filter(Boolean);
       preview = `<div class="speed">Rychlost <b>${min === max ? min : `${min}–${max}`}</b>${sel.length < need ? ` <small>vyber ještě ${need - sel.length}</small>` : ''}</div>
-        ${cornersHtml(me.pos, me.pos + max, max, heat)}`;
+        ${notes.length ? `<div class="hint">${notes.join(' · ')}</div>` : ''}
+        ${cornersHtml(me.pos, me.pos + max, max, Math.max(0, heat), '', bonus)}`;
       view!.setPlan({ from: me.pos, min, max, color: me.color });
     } else {
       preview = `<div class="hint">Zvol převod a vyber ${ui.gear} ${plural(ui.gear, 'kartu', 'karty', 'karet')}. Podrž kartu pro popis.</div>`;
@@ -500,13 +575,15 @@ function renderPanel() {
       if (t.adrenaline) actions.push(`<button class="act adr" data-action="react" data-v="adrenaline" ${canAdrenalineMove(s) ? '' : 'disabled'}>${icon('adrenaline')}<span>Adrenalin<small>+1 pole</small></span></button>`);
       if (t.draftLeft) actions.push(`<button class="act draft" data-action="react" data-v="draft" ${dt !== undefined ? '' : 'disabled'}>${icon('draft')}<span>Dojezd<small>${dt !== undefined ? `+${dt - me.pos} za auto` : `nikdo do ${t.draftLeft}`}</small></span></button>`);
     }
+    if (t.accel && !t.slipCount) actions.push(`<button class="act boost" data-action="react" data-v="accelerate" ${canAccelerate(s) ? '' : 'disabled'}>${icon('accelerate')}<span>Zrychlení<small>+${t.accel} rychlost</small></span></button>`);
+    if (t.salvageLeft) actions.push(`<button class="act" data-action="react" data-v="salvage" ${canSalvage(s) ? '' : 'disabled'}>${icon('salvage')}<span>Recyklace<small>${t.salvageLeft} z odhazu</small></span></button>`);
     if (t.scrapLeft) actions.push(`<button class="act" data-action="react" data-v="scrap" ${canScrap(s) ? '' : 'disabled'}>${icon('scrap')}<span>Koš<small>${t.scrapLeft} z balíčku</small></span></button>`);
     actions.push(`<button class="act slip" data-action="react" data-v="slipstream" ${slip ? '' : 'disabled'}>${icon(t.slipCount ? 'doubleSlip' : 'slipBoost')}<span>${t.slipCount ? 'Předjet znovu' : 'Předjetí'}<small>+${slen} pole${t.slipMax > 1 ? ` · ${t.slipMax - t.slipCount}×` : ''}</small></span></button>`);
     panel.innerHTML = `
       <div class="sheet-title"><span>Rychlost</span><b class="${pop}">${t.speed}</b>${t.adrenaline ? '<span class="tag adr">Adrenalin</span>' : ''}${t.slipCount ? '<span class="tag">po předjetí</span>' : ''}</div>
       <div class="preview">
-        ${cornersHtml(t.startPos, me.pos, t.speed, heat) || '<div class="hint">V tomhle tahu žádná zatáčka.</div>'}
-        ${slip ? cornersHtml(t.startPos, me.pos + slen, t.speed, heat, '<span class="lbl">s předjetím:</span>') : ''}
+        ${cornersHtml(t.startPos, me.pos, t.speed, heat, '', t.limitBonus) || '<div class="hint">V tomhle tahu žádná zatáčka.</div>'}
+        ${slip ? cornersHtml(t.startPos, me.pos + slen, t.speed, heat, '<span class="lbl">s předjetím:</span>', t.limitBonus) : ''}
       </div>
       <div class="actions">${actions.join('')}</div>
       ${handHtml(p.hand, 'view')}
@@ -534,6 +611,95 @@ function renderPanel() {
     <button class="secondary" data-action="fast">${icon('ff')} ${prefs.fast ? 'Normální rychlost' : 'Zrychlit'}</button>`;
 }
 
+// ---------- Šampionát ----------
+
+function champBanner(): string {
+  const ch = champ!;
+  // V Garáži mezi závody se už ukazuje následující závod.
+  const i = ch.stage === 'garage' ? ch.idx + 1 : ch.idx;
+  const t = getTrack(ch.tracks[i], ch.base.length);
+  const e = EVENT_INFO[ch.events[i]];
+  return `<span class="eyebrow">Šampionát · závod ${i + 1}/${CHAMP_RACES}</span><b>${esc(t.name)}</b><span>${icon('flag')} ${e.name}: ${e.desc}</span>`;
+}
+
+function offerText(c: Card): string {
+  const spd = c.plus ? `Rychlost ${'+'.repeat(c.plus)} <small>(náhodně ${c.plus === 1 ? '1–4' : '2–8'})</small>` : `Rychlost ${c.value}`;
+  const cost = c.cost ? `<div class="costrow">${icon(c.cost.heat ? 'heat' : 'scrap')} Povinná cena: ${c.cost.heat ? `${c.cost.heat} Heat při odhalení (nezaplatíš-li, karta se nahradí +)` : `Koš ${c.cost.scrap} karty z balíčku`}</div>` : '';
+  return `<div class="spd">${spd}</div>${cost}${abilityRows(c)}`;
+}
+
+function standingsHtml(ch: Champ, highlightRace = true): string {
+  const last = ch.history[ch.history.length - 1] ?? [];
+  return `<ol class="standings-table">${champStandings(ch)
+    .map(({ car, pts }) => {
+      const place = last.indexOf(car.id);
+      const gain = place >= 0 && highlightRace ? `<em>+${racePoints({ ...ch, idx: ch.history.length - 1 }, place)}</em>` : '';
+      return `<li class="${car.isHuman ? 'me' : ''}"><i style="--c:${CAR_FILL[car.color]}"></i><span>${car.isHuman ? 'Ty' : esc(car.name)}${car.personality ? `<small>${PERSONALITY_INFO[car.personality].desc}</small>` : ''}</span>${gain}<b>${pts}</b></li>`;
+    })
+    .join('')}</ol>`;
+}
+
+function renderChamp() {
+  clearTimeout(timer);
+  view = null;
+  const ch = champ!;
+  if (ch.stage === 'race') {
+    state = load<GameState>(SAVE_KEY) ?? champRace(ch, randomSeed());
+    return startState();
+  }
+  const raceNo = ch.history.length;
+  const lastTrack = getTrack(ch.tracks[raceNo - 1], ch.base.length);
+  let body = '';
+  if (ch.stage === 'standings') {
+    body = `
+      <header>
+        <div class="eyebrow">Šampionát · po závodě ${raceNo}/${CHAMP_RACES}</div>
+        <h1>${esc(lastTrack.name)}</h1>
+        <p>Body ${ch.events[raceNo - 1] === 'doublePoints' ? '(dnes dvojnásobné!) ' : ''}za umístění: 9, 6, 4, 3, 2, 1.</p>
+      </header>
+      ${standingsHtml(ch)}
+      <p class="note">Další závod: <b>${esc(getTrack(ch.tracks[raceNo], ch.base.length).name)}</b>. Startovní rošt se staví podle bodů – kdo jich má nejméně, startuje vpředu.</p>
+      <button class="primary big" data-action="champgarage">Do garáže ${icon('play')}</button>`;
+  } else if (ch.stage === 'garage') {
+    const mine = ch.specials[0] ?? [];
+    const full = mine.length >= MAX_SPECIALS;
+    const grid = champGrid(ch);
+    body = `
+      <div class="champ-banner">${champBanner()}</div>
+      <header>
+        <div class="eyebrow">Garáž mezi závody</div>
+        <h1>Nová karta do balíčku</h1>
+        <p>Vyber jednu kartu. Můžeš ji přidat${full ? '' : ' (max. ' + MAX_SPECIALS + ' speciálních)'}, nebo ťuknutím na svou starou kartu dole ji tou novou nahradit.</p>
+      </header>
+      <div class="offers">
+        ${ch.offer!.map((c) => `<button class="offer ${ui.champSel === c.id ? 'on' : ''}" data-action="champsel" data-v="${c.id}">
+          <div class="offer-card">${cardHtml(c, 'static big')}</div>
+          <div class="offer-text">${offerText(c)}</div></button>`).join('')}
+      </div>
+      <h4>Tvoje speciální karty <small>${mine.length}/${MAX_SPECIALS}</small></h4>
+      <div class="mine">${mine.map((c) => `<button class="minecard ${ui.champReplace === c.id ? 'on' : ''}" data-action="champreplace" data-v="${c.id}">${cardHtml(c, 'static')}</button>`).join('') || '<span class="note">Zatím žádné.</span>'}</div>
+      <p class="note">Startovní pozice: ${grid.indexOf(0) + 1}. z ${grid.length}.</p>
+      <div class="garage-btns">
+        <button class="secondary" data-action="champskip">Nic nebrat</button>
+        <button class="primary big" data-action="champtake" ${ui.champSel === null || (full && ui.champReplace === null) ? 'disabled' : ''}>
+          ${ui.champReplace !== null ? 'Vyměnit a na start' : full ? 'Vyber kartu k výměně' : 'Přidat a na start'}</button>
+      </div>`;
+  } else {
+    const top = champStandings(ch);
+    const win = top[0].car;
+    body = `
+      <header class="trophy">
+        <div class="cup">${icon('flag', 'ic big')}</div>
+        <div class="eyebrow">Šampionát skončil</div>
+        <h1>${win.isHuman ? 'Jsi mistr světa!' : `Mistr: ${esc(win.name)}`}</h1>
+        <p>${win.isHuman ? 'Gratulace, vyhrál jsi celý šampionát.' : `Skončil jsi ${top.findIndex((x) => x.car.isHuman) + 1}. z ${top.length}.`}</p>
+      </header>
+      ${standingsHtml(ch, false)}
+      <button class="primary big" data-action="newchamp">Hotovo</button>`;
+  }
+  app.innerHTML = `<div class="draft champ">${body}</div><div id="overlay"></div>`;
+}
+
 // ---------- Overlaye ----------
 
 function showInfo(html: string) {
@@ -542,12 +708,31 @@ function showInfo(html: string) {
   renderOverlay();
 }
 
+function sectorIcon(t: string): string {
+  return t === 'weather' && state?.weather ? WEATHER_INFO[state.weather].icon : t;
+}
+
+function sectorDesc(t: string): string {
+  return t === 'weather' && state?.weather ? `${WEATHER_INFO[state.weather].name}: ${WEATHER_INFO[state.weather].sectorDesc}` : SECTOR_INFO[t as keyof typeof SECTOR_INFO].desc;
+}
+
+function showWeather() {
+  const w = WEATHER_INFO[state!.weather!];
+  showInfo(`<div class="infohead" style="--sc:#ce93d8">${icon(w.icon, 'ic big')}<div><small>Počasí na celý závod</small><h3>${w.name}</h3></div></div>
+    <p><b>Na startu:</b> ${w.start}.</p><p><b>V úsecích „Počasí“:</b> ${w.sectorDesc}</p>`);
+}
+
+function showEvent() {
+  const e = EVENT_INFO[state!.event!];
+  showInfo(`<div class="infohead" style="--sc:#ffb020">${icon('flag', 'ic big')}<div><small>Událost závodu</small><h3>${e.name}</h3></div></div><p>${e.desc}</p>`);
+}
+
 function showSector(i: number) {
   const s = state!;
   const type = s.sectors[i];
   const info = SECTOR_INFO[type];
-  showInfo(`<div class="infohead" style="--sc:${info.color}">${icon(type, 'ic big')}<div><small>Úsek ${i + 1} z ${s.sectors.length}</small><h3>${info.name}</h3></div></div>
-    <p>${info.desc}</p><p class="note">Úsek končí zatáčkou s limitem ${effectiveLimit(s, i)}. Speciality úseků se losují pro každý závod znovu.</p>`);
+  showInfo(`<div class="infohead" style="--sc:${info.color}">${icon(sectorIcon(type), 'ic big')}<div><small>Úsek ${i + 1} z ${s.sectors.length}</small><h3>${type === 'weather' ? `Počasí: ${WEATHER_INFO[s.weather!].name}` : info.name}</h3></div></div>
+    <p>${sectorDesc(type)}</p><p class="note">Úsek končí zatáčkou s limitem ${effectiveLimit(s, i)}. Speciality úseků se losují pro každý závod znovu.</p>`);
 }
 
 function showCorner(i: number) {
@@ -576,12 +761,15 @@ function renderOverlay() {
     const s = state;
     o.innerHTML = shell(`
       <div class="drawer-head"><b>${esc(s.track.name)}</b><button class="icon" data-action="close" aria-label="Zavřít">${icon('close')}</button></div>
+      ${champ ? `<div class="champ-banner">${champBanner()}</div>` : ''}
+      ${s.weather ? `<h4>Počasí</h4><ul class="sectors"><li style="--sc:#ce93d8">${icon(WEATHER_INFO[s.weather].icon)}<div><b>${WEATHER_INFO[s.weather].name}</b><span>Start: ${WEATHER_INFO[s.weather].start}. ${WEATHER_INFO[s.weather].sectorDesc}</span></div><span></span></li></ul>` : ''}
+      ${s.event ? `<h4>Událost</h4><ul class="sectors"><li style="--sc:#ffb020">${icon('flag')}<div><b>${EVENT_INFO[s.event].name}</b><span>${EVENT_INFO[s.event].desc}</span></div><span></span></li></ul>` : ''}
       <h4>Úseky v tomto závodě</h4>
-      <ul class="sectors">${s.sectors.map((t, i) => `<li style="--sc:${SECTOR_INFO[t].color}">${icon(t)}<div><b>${i + 1}. ${SECTOR_INFO[t].name}</b><span>${SECTOR_INFO[t].desc}</span></div><span class="sign">${effectiveLimit(s, i)}</span></li>`).join('')}</ul>
+      <ul class="sectors">${s.sectors.map((t, i) => `<li style="--sc:${SECTOR_INFO[t].color}">${icon(sectorIcon(t))}<div><b>${i + 1}. ${t === 'weather' ? `Počasí (${WEATHER_INFO[s.weather!].name})` : SECTOR_INFO[t].name}</b><span>${sectorDesc(t)}</span></div><span class="sign">${effectiveLimit(s, i)}</span></li>`).join('')}</ul>
       <div class="menu-btns">
         <button class="secondary" data-action="help">${icon('info')} Jak se hraje</button>
         <button class="secondary" data-action="fast">${icon('ff')} ${prefs.fast ? 'Animace: normální' : 'Animace: rychlé'}</button>
-        <button class="secondary danger" data-action="quit">${ui.confirmQuit ? 'Opravdu ukončit? Ťukni znovu' : 'Ukončit závod'}</button>
+        <button class="secondary danger" data-action="quit">${ui.confirmQuit ? 'Opravdu ukončit? Ťukni znovu' : champ ? 'Ukončit šampionát' : 'Ukončit závod'}</button>
       </div>`, 'menu');
   } else if (ui.overlay === 'help') {
     o.innerHTML = shell(helpHtml(), 'help');
@@ -601,6 +789,11 @@ function helpHtml() {
       <li><b>Chlazení</b>: na 1. převodu vrátíš 3 Heat z ruky do motoru, na 2. převodu 1. Děje se samo.</li>
       <li><b>Adrenalin</b> (od 2. tahu): poslední auto (při 5+ autech dvě) má +1 pole a +1 chlazení.</li>
       <li><b>Speciální karty</b> z Garáže: ${Object.values(ABILITY_INFO).map((a) => a.name).join(', ')}. Podrž kartu pro popis.</li>
+      <li><b>Sponzorské karty</b> (zlaté s hvězdou) dostaneš za průjezd zatáčkou o 2+ nad limit nebo za předjetí, které tě zatáčkou přeneslo. Jsou silné, ale po použití zmizí.</li>
+      <li><b>Cena karty</b> (červený štítek): Heat se platí při odhalení – když nemáš, karta se nahradí náhodnou (+). Koš odhodí karty z balíčku.</li>
+      <li><b>Počasí</b> platí na celý závod: upraví start a úseky označené počasím.</li>
+      <li><b>Soupeři</b>: Legendy jezdí podle karet Legend, piloti hrají s kartami jako ty (agresivní, opatrný, taktik).</li>
+      <li><b>Šampionát</b>: ${CHAMP_RACES} závody, body 9-6-4-3-2-1. Mezi závody si v Garáži přidáš kartu, každý závod má událost. Kdo má nejméně bodů, startuje vpředu.</li>
       <li><b>Úseky</b> mezi zatáčkami mají pro každý závod náhodnou specialitu (barevný pruh a ikonka; ťukni na ni).</li>
       <li><b>Mapa</b>: táhni prstem, dvěma prsty přibliž/oddal, ťukni na pole pro vzdálenost. ${icon('target')} vycentruje na tvé auto, ${icon('fit')} ukáže celou trať.</li>
       <li>Závod má <b>3 kola</b>. Vyhrává, kdo první projede cílem počtvrté (start se počítá jako první průjezd).</li>
@@ -679,6 +872,53 @@ app.addEventListener('click', (ev) => {
       prefs.length = v as RaceLength;
       store(PREFS_KEY, prefs);
       return renderSetupKeepScroll();
+    case 'mode':
+      prefs.mode = v as Prefs['mode'];
+      store(PREFS_KEY, prefs);
+      return renderSetupKeepScroll();
+    case 'bottype':
+      prefs.botType = v as BotType;
+      store(PREFS_KEY, prefs);
+      return renderSetupKeepScroll();
+    case 'weather':
+      prefs.weather = !prefs.weather;
+      store(PREFS_KEY, prefs);
+      return renderSetupKeepScroll();
+    case 'weatherinfo':
+      return showWeather();
+    case 'eventinfo':
+      return showEvent();
+    case 'champnext':
+      if (champ && state) {
+        finishChampRace(champ, state);
+        store(CHAMP_KEY, champ);
+        store(SAVE_KEY, null);
+      }
+      return renderChamp();
+    case 'champgarage':
+      openGarage(champ!);
+      store(CHAMP_KEY, champ);
+      ui.champSel = null;
+      ui.champReplace = null;
+      return renderChamp();
+    case 'champsel':
+      ui.champSel = Number(v);
+      return renderChamp();
+    case 'champreplace':
+      ui.champReplace = ui.champReplace === Number(v) ? null : Number(v);
+      return renderChamp();
+    case 'champtake':
+    case 'champskip': {
+      const ch = champ!;
+      champPick(ch, actEl.dataset.action === 'champtake' ? ui.champSel : null, ui.champReplace ?? undefined);
+      store(CHAMP_KEY, ch);
+      state = champRace(ch, randomSeed());
+      return startState();
+    }
+    case 'newchamp':
+      champ = null;
+      store(CHAMP_KEY, null);
+      return renderSetup();
     case 'garage':
       prefs.garage = !prefs.garage;
       store(PREFS_KEY, prefs);
@@ -687,7 +927,12 @@ app.addEventListener('click', (ev) => {
       ui.overlay = null;
       return startGame();
     case 'resume': {
+      if (champ && champ.stage !== 'race') return renderChamp();
       state = load<GameState>(SAVE_KEY);
+      if (!state && champ) {
+        state = champRace(champ, randomSeed());
+        return startState();
+      }
       ui.round = -1;
       if (state?.phase === 'draft') return renderDraft();
       return mountGame();
@@ -731,6 +976,8 @@ app.addEventListener('click', (ev) => {
       }
       ui.confirmQuit = false;
       store(SAVE_KEY, null);
+      store(CHAMP_KEY, null);
+      champ = null;
       ui.overlay = null;
       return renderSetup();
     case 'newgame':
