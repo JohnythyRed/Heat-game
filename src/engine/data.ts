@@ -1,7 +1,10 @@
-// Herní data. Tratě a karty Legend jsou ZATÍM VYMYŠLENÉ (oficiální data nejsou veřejně),
-// formát je připravený na přepsání skutečných hodnot z krabice.
+// Herní data: tratě (vlastní návrhy), speciality úseků, schopnosti karet, karty Legend.
 
-import type { CarColor, LegendCard, Track } from './types';
+import type { AbilityType, CarColor, Corner, LegendCard, SectorType, Track, TrackDef } from './types';
+
+export const HAND_SIZE = 7;
+export const DEFAULT_LEGEND_DIST = 4;
+export const LAPS = 3;
 
 export const COLORS: CarColor[] = ['red', 'blue', 'green', 'yellow', 'black', 'white'];
 
@@ -14,68 +17,241 @@ export const COLOR_NAMES: Record<CarColor, string> = {
   white: 'Bílý',
 };
 
-export const TRACKS: Track[] = [
+// Kladný úhel = zatáčka doprava (na obrazovce). Součet úhlů musí být 360°.
+const TRACK_DEFS: TrackDef[] = [
   {
-    id: 'oval',
-    name: 'Speedway (cvičná)',
-    length: 56,
-    laps: 2,
+    id: 'desert',
+    name: 'Pouštní ovál',
+    blurb: 'Rychlé široké oblouky a dlouhé rovinky.',
     heat: 6,
     stress: 3,
-    rotate: -90,
+    rotate: 90,
     shape: [
-      { straight: 10 },
-      { turn: 90, spaces: 4 },
-      { straight: 6 },
-      { turn: 90, spaces: 4 },
-      { straight: 14 },
-      { turn: 90, spaces: 4 },
-      { straight: 6 },
-      { turn: 90, spaces: 4 },
       { straight: 4 },
-    ],
-    corners: [
-      { space: 11, limit: 5 },
-      { space: 21, limit: 4 },
-      { space: 39, limit: 3 },
-      { space: 49, limit: 6 },
+      { turn: 80, spaces: 4 },
+      { straight: 4 },
+      { turn: 100, spaces: 4 },
+      { straight: 6 },
+      { turn: 80, spaces: 4 },
+      { straight: 4 },
+      { turn: 100, spaces: 4 },
+      { straight: 3 },
     ],
   },
   {
-    id: 'hills',
-    name: 'Kopcovitý okruh',
-    length: 66,
-    laps: 2,
+    id: 'riviera',
+    name: 'Riviéra',
+    blurb: 'Pobřežní okruh s ostrou vracečkou a esíčkem.',
     heat: 6,
     stress: 3,
-    rotate: -90,
+    rotate: 90,
     shape: [
-      { straight: 9 },
-      { turn: 90, spaces: 3 },
-      { straight: 8 },
-      { turn: 90, spaces: 3 },
-      { straight: 3 },
-      { turn: -90, spaces: 3 },
-      { straight: 3 },
-      { turn: 90, spaces: 3 },
       { straight: 6 },
-      { turn: 135, spaces: 4 },
-      { straight: 8 },
-      { turn: -45, spaces: 2 },
+      { turn: 45, spaces: 2 },
+      { straight: 3 },
+      { turn: 135, spaces: 3 },
+      { straight: 4 },
+      { turn: -60, spaces: 3 },
+      { straight: 2 },
+      { turn: 120, spaces: 3 },
+      { straight: 5 },
+      { turn: 120, spaces: 4 },
+      { straight: 3 },
+    ],
+  },
+  {
+    id: 'harbor',
+    name: 'Přístav',
+    blurb: 'Vlásenka na konci mola a dlouhá cílová rovinka.',
+    heat: 6,
+    stress: 3,
+    rotate: 90,
+    shape: [
+      { straight: 7 },
+      { turn: 180, spaces: 4 },
+      { straight: 4 },
+      { turn: -90, spaces: 3 },
       { straight: 2 },
       { turn: 90, spaces: 3 },
-      { straight: 6 },
+      { straight: 3 },
+      { turn: 60, spaces: 2 },
+      { straight: 4 },
+      { turn: 120, spaces: 3 },
+      { straight: 5 },
     ],
-    corners: [
-      { space: 10, limit: 6 },
-      { space: 21, limit: 3 },
-      { space: 27, limit: 4 },
-      { space: 33, limit: 5 },
-      { space: 42, limit: 2 },
-      { space: 58, limit: 5 },
+  },
+  {
+    id: 'forest',
+    name: 'Lesní esíčka',
+    blurb: 'Plynulé esíčka mezi stromy, skoro žádná rovinka.',
+    heat: 7,
+    stress: 3,
+    rotate: 90,
+    shape: [
+      { straight: 4 },
+      { turn: 60, spaces: 3 },
+      { turn: -60, spaces: 3 },
+      { straight: 2 },
+      { turn: 120, spaces: 3 },
+      { straight: 3 },
+      { turn: 90, spaces: 3 },
+      { straight: 1 },
+      { turn: -90, spaces: 3 },
+      { straight: 1 },
+      { turn: 90, spaces: 3 },
+      { straight: 4 },
+      { turn: 150, spaces: 4 },
+      { straight: 3 },
+    ],
+  },
+  {
+    id: 'city',
+    name: 'Městský okruh',
+    blurb: 'Osm zatáček mezi domy, šikany a krátké rovinky.',
+    heat: 7,
+    stress: 4,
+    shape: [
+      { straight: 4 },
+      { turn: 90, spaces: 2 },
+      { straight: 2 },
+      { turn: -45, spaces: 2 },
+      { straight: 2 },
+      { turn: 45, spaces: 2 },
+      { straight: 3 },
+      { turn: 90, spaces: 2 },
+      { straight: 4 },
+      { turn: 90, spaces: 3 },
+      { straight: 2 },
+      { turn: -90, spaces: 2 },
+      { straight: 2 },
+      { turn: 90, spaces: 2 },
+      { straight: 4 },
+      { turn: 90, spaces: 3 },
+      { straight: 3 },
+    ],
+  },
+  {
+    id: 'alps',
+    name: 'Alpský průsmyk',
+    blurb: 'Serpentiny s vracečkami. Chce to trpělivost.',
+    heat: 7,
+    stress: 4,
+    shape: [
+      { straight: 5 },
+      { turn: 90, spaces: 3 },
+      { straight: 3 },
+      { turn: 150, spaces: 3 },
+      { straight: 3 },
+      { turn: -150, spaces: 3 },
+      { straight: 3 },
+      { turn: 150, spaces: 3 },
+      { straight: 3 },
+      { turn: 60, spaces: 2 },
+      { straight: 4 },
+      { turn: 60, spaces: 3 },
+      { straight: 3 },
     ],
   },
 ];
+
+/** Limit zatáčky z ostrosti: větší úhel na méně polích = nižší limit. */
+export function cornerLimit(angle: number, spaces: number): number {
+  return Math.max(2, Math.min(8, Math.round(9.7 - Math.abs(angle) / 22 + (spaces - 3) * 0.7)));
+}
+
+export function buildTrack(def: TrackDef): Track {
+  let space = 0;
+  const corners: Corner[] = [];
+  for (const seg of def.shape) {
+    if ('straight' in seg) {
+      space += seg.straight;
+      continue;
+    }
+    if (seg.corner !== false) {
+      corners.push({ space: space + Math.ceil(seg.spaces / 2) - 1, limit: seg.limit ?? cornerLimit(seg.turn, seg.spaces) });
+    }
+    space += seg.spaces;
+  }
+  return { ...def, length: space, laps: LAPS, corners };
+}
+
+export const TRACKS: Track[] = TRACK_DEFS.map(buildTrack);
+
+export interface SectorInfo {
+  name: string;
+  short: string;
+  desc: string;
+  color: string;
+}
+
+export const SECTOR_INFO: Record<SectorType, SectorInfo> = {
+  wind: { name: 'Vítr v zádech', short: 'Vítr', desc: 'Předjetí (slipstream) z tohoto úseku je o 1 pole delší.', color: '#4fc3f7' },
+  fog: { name: 'Mlha', short: 'Mlha', desc: 'Z tohoto úseku nelze předjíždět (slipstream).', color: '#b0bec5' },
+  gravel: { name: 'Štěrk', short: 'Štěrk', desc: 'Skončíš-li tah v tomto úseku, zaplatíš 1 Heat (máš-li).', color: '#c8a165' },
+  tunnel: { name: 'Tunel', short: 'Tunel', desc: 'Dokud jsi v tunelu, nesmíš odhazovat karty ani Stress.', color: '#7e57c2' },
+  cool: { name: 'Chladná zóna', short: 'Chlad', desc: 'Skončíš-li tah v tomto úseku, vrátíš 1 Heat z ruky do motoru.', color: '#80deea' },
+  turbo: { name: 'Turbo zóna', short: 'Turbo', desc: 'Boost v tomto úseku je zdarma (bez Heat).', color: '#ffca28' },
+  wet: { name: 'Mokrý asfalt', short: 'Mokro', desc: 'Zatáčka na konci úseku má limit o 1 nižší.', color: '#42a5f5' },
+  fresh: { name: 'Nový asfalt', short: 'Grip', desc: 'Zatáčka na konci úseku má limit o 1 vyšší.', color: '#66bb6a' },
+};
+
+export const SECTOR_TYPES = Object.keys(SECTOR_INFO) as SectorType[];
+
+export interface AbilityInfo {
+  name: string;
+  /** Rozsah X pro kartu s jedinou schopností. */
+  single: [number, number];
+  /** Síla pro výpočet rychlosti karty. */
+  weight: number;
+  desc: (x: number) => string;
+}
+
+export const ABILITY_INFO: Record<AbilityType, AbilityInfo> = {
+  draft: {
+    name: 'Dojezd',
+    single: [1, 3],
+    weight: 1,
+    desc: (x) => `Po pohybu dojeď až ${x} pole volnou tratí těsně za auto před sebou. Nezvyšuje rychlost, pak můžeš předjet.`,
+  },
+  slipBoost: {
+    name: 'Předjetí',
+    single: [1, 2],
+    weight: 1.2,
+    desc: (x) => `Tvoje předjetí (slipstream) je o ${x} pole delší.`,
+  },
+  doubleSlip: {
+    name: 'Dvojité předjetí',
+    single: [1, 1],
+    weight: 1.6,
+    desc: () => 'Když po předjetí zase stojíš vedle auta nebo těsně za ním, smíš předjet ještě jednou.',
+  },
+  coolHand: {
+    name: 'Chlazení z ruky',
+    single: [1, 3],
+    weight: 1,
+    desc: (x) => `Vrať až ${x} Heat z ruky zpět do motoru.`,
+  },
+  coolDiscard: {
+    name: 'Chlazení z odhazu',
+    single: [1, 3],
+    weight: 1.2,
+    desc: (x) => `Vrať až ${x} Heat z odhazovacího balíčku zpět do motoru.`,
+  },
+  reduceStress: {
+    name: 'Zbavení stresu',
+    single: [1, 3],
+    weight: 1,
+    desc: (x) => `Odhoď až ${x} Stress z ruky do odhazovacího balíčku.`,
+  },
+  scrap: {
+    name: 'Koš',
+    single: [1, 3],
+    weight: 0.6,
+    desc: (x) => `Vezmi ${x} ${x === 1 ? 'kartu' : 'karty'} z vrchu balíčku a rovnou je odhoď.`,
+  },
+};
+
+export const ABILITY_TYPES = Object.keys(ABILITY_INFO) as AbilityType[];
 
 /**
  * 10 karet Legend. Hodnoty jsou odhad – nahradit opisem z fyzických karet.
@@ -110,5 +286,3 @@ export const DIFFICULTIES = [
   { bonus: 2, label: 'Legendární' },
 ];
 
-export const HAND_SIZE = 7;
-export const DEFAULT_LEGEND_DIST = 4;

@@ -12,7 +12,8 @@ const icon = 'data:image/svg+xml;base64,' + Buffer.from(readFileSync('public/ico
 // Artefakt si doplní <!doctype>, <head> i <body> sám – posíláme jen obsah.
 const page = `<title>Heat závod</title>
 <link rel="icon" href="${icon}">
-<meta name="theme-color" content="#14171a">
+<meta name="theme-color" content="#0f1216">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@600;700;800&family=Saira:wght@400;500;600;700&display=swap">
 <style>${css.join('\n')}</style>
 <div id="app"></div>
 <script type="module">${js.join('\n').replace(/<\/script/gi, '<\\/script')}</script>

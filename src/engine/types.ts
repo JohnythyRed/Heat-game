@@ -1,12 +1,30 @@
 // Datový model hry. Stav je čistý JSON (kvůli ukládání do localStorage).
 
-export type CardKind = 'basic' | 'stress' | 'heat' | 'upgrade';
+export type CardKind = 'basic' | 'stress' | 'heat' | 'upgrade' | 'special';
+
+/** Schopnosti speciálních karet (vyhodnocují se v kroku React). */
+export type AbilityType =
+  | 'draft' // Dojezd X: dojeď až X polí za auto před sebou
+  | 'slipBoost' // Předjetí X: slipstream o X polí delší
+  | 'doubleSlip' // Dvojité předjetí: po slipstreamu smíš znovu
+  | 'coolHand' // Chlazení z ruky X: Heat z ruky do motoru
+  | 'coolDiscard' // Chlazení z odhazu X: Heat z odhazovacího balíčku do motoru
+  | 'reduceStress' // Zbavení stresu X: Stress z ruky do odhazu
+  | 'scrap'; // Koš X: X karet z vrchu balíčku do odhazu
+
+export interface Ability {
+  type: AbilityType;
+  x: number;
+}
 
 export interface Card {
   id: number;
   kind: CardKind;
-  /** Rychlost karty (basic 1–4, startovní upgrady 0 a 5). Stress/Heat nemají. */
+  /** Rychlost karty (basic 1–4, startovní upgrady 0 a 5, speciální 0–5). */
   value?: number;
+  /** Počet symbolů „+“ (speciální karty místo čísla, 1–2). */
+  plus?: number;
+  abilities?: Ability[];
 }
 
 export type Gear = 1 | 2 | 3 | 4;
@@ -48,24 +66,32 @@ export interface Corner {
   legendDist?: number;
 }
 
-export type TrackSegment =
-  | { straight: number }
-  | { turn: number; spaces: number };
+/**
+ * Úsek trati. Zatáčka s `limit` (nebo bez `corner: false`) dostane Corner Line uprostřed;
+ * limit se jinak dopočítá z ostrosti (ostřejší = nižší).
+ */
+export type TrackSegment = { straight: number } | { turn: number; spaces: number; limit?: number; corner?: false };
 
-export interface Track {
+export interface TrackDef {
   id: string;
   name: string;
-  /** Počet polí na kolo. */
-  length: number;
-  laps: number;
+  blurb: string;
   heat: number;
   stress: number;
-  corners: Corner[];
-  /** Tvar trati pro vykreslení (želví grafika; musí dát dohromady `length` polí). */
-  shape: TrackSegment[];
   /** Otočení tvaru ve stupních. */
   rotate?: number;
+  shape: TrackSegment[];
 }
+
+export interface Track extends TrackDef {
+  length: number;
+  laps: number;
+  /** Zatáčky seřazené podle pole. */
+  corners: Corner[];
+}
+
+/** Speciality úseků (sektor = pole mezi dvěma zatáčkami, končí zatáčkou se stejným indexem). */
+export type SectorType = 'wind' | 'fog' | 'gravel' | 'tunnel' | 'cool' | 'turbo' | 'wet' | 'fresh';
 
 /** Jedna karta balíčku Legend: pro každou barvu Top Speed a Diamond (0–3). */
 export type LegendCard = Record<CarColor, { speed: number; diamond: number }>;
@@ -77,6 +103,8 @@ export interface Settings {
   botBonus: number;
   playerColor: CarColor;
   seed: number;
+  /** Garáž: místo startovních upgradů draft 3 speciálních karet. */
+  garage: boolean;
 }
 
 export interface TurnCtx {
@@ -84,18 +112,18 @@ export interface TurnCtx {
   startPos: number;
   speed: number;
   boostUsed: boolean;
-  cooldownLeft: number;
   adrenaline: boolean;
   adrenalineMoveUsed: boolean;
-  adrenalineCoolUsed: boolean;
-  slipUsed: boolean;
-  step: 'react' | 'slipstream' | 'corner' | 'discard' | 'done';
+  draftLeft: number;
+  scrapLeft: number;
+  slipBoost: number;
+  /** Kolikrát se smí slipstreamovat (1 + Dvojitá předjetí). */
+  slipMax: number;
+  slipCount: number;
+  step: 'react' | 'corner' | 'discard' | 'done';
 }
 
-export type Pending =
-  | { type: 'react'; carId: number }
-  | { type: 'slipstream'; carId: number }
-  | { type: 'discard'; carId: number };
+export type Pending = { type: 'react'; carId: number } | { type: 'discard'; carId: number };
 
 export interface LogEntry {
   round: number;
@@ -104,13 +132,23 @@ export interface LogEntry {
   kind?: 'info' | 'warn' | 'bad' | 'good';
 }
 
+/** Událost pro UI (animace, efekty). */
+export interface FxEvent {
+  n: number;
+  type: 'spin' | 'finish' | 'boost' | 'slip' | 'corner' | 'draft';
+  carId: number;
+  value?: number;
+}
+
 export interface GameState {
-  version: 1;
+  version: 2;
   settings: Settings;
   track: Track;
+  sectors: SectorType[];
   cars: Car[];
   round: number;
-  phase: 'plan' | 'resolve' | 'gameover';
+  phase: 'draft' | 'plan' | 'resolve' | 'gameover';
+  draft?: { pick: number; offer: Card[] };
   turnOrder: number[];
   turnIdx: number;
   adrenalineIds: number[];
@@ -124,4 +162,6 @@ export interface GameState {
   rng: number;
   nextCardId: number;
   log: LogEntry[];
+  fx: FxEvent[];
+  fxCounter: number;
 }

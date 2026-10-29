@@ -98,3 +98,42 @@ export function spotPoint(g: TrackGeometry, pos: number, lane: number): { x: num
 export function densePath(g: TrackGeometry): string {
   return 'M' + g.dense.map((p) => `${p.x.toFixed(3)},${p.y.toFixed(3)}`).join('L') + 'Z';
 }
+
+/** Lomená čára podél trati od pole s0 do s1 (může přetéct přes start) posunutá o `off` po normále. */
+export function offsetPath(g: TrackGeometry, s0: number, s1: number, off: number, closed = false): string {
+  const pts: string[] = [];
+  const steps = Math.max(1, Math.round((s1 - s0) * 8));
+  for (let k = 0; k <= steps; k++) {
+    const { p, n } = pointAt(g, s0 + ((s1 - s0) * k) / steps);
+    pts.push(`${(p.x + n.x * off).toFixed(3)},${(p.y + n.y * off).toFixed(3)}`);
+  }
+  return 'M' + pts.join('L') + (closed ? 'Z' : '');
+}
+
+/** Pás trati mezi dvěma odsazeními (pro zbarvení úseku). */
+export function bandPath(g: TrackGeometry, s0: number, s1: number, offA: number, offB: number): string {
+  const a: string[] = [];
+  const b: string[] = [];
+  const steps = Math.max(1, Math.round((s1 - s0) * 8));
+  for (let k = 0; k <= steps; k++) {
+    const { p, n } = pointAt(g, s0 + ((s1 - s0) * k) / steps);
+    a.push(`${(p.x + n.x * offA).toFixed(3)},${(p.y + n.y * offA).toFixed(3)}`);
+    b.unshift(`${(p.x + n.x * offB).toFixed(3)},${(p.y + n.y * offB).toFixed(3)}`);
+  }
+  return 'M' + a.join('L') + 'L' + b.join('L') + 'Z';
+}
+
+/** Nejbližší pole k bodu (v souřadnicích trati), nebo undefined, je-li bod daleko od trati. */
+export function nearestSpace(g: TrackGeometry, x: number, y: number, maxDist = 1.4): number | undefined {
+  let best = Infinity;
+  let bi = -1;
+  g.dense.forEach((p, i) => {
+    const d = (p.x - x) ** 2 + (p.y - y) ** 2;
+    if (d < best) {
+      best = d;
+      bi = i;
+    }
+  });
+  if (bi < 0 || Math.sqrt(best) > maxDist) return undefined;
+  return Math.floor(bi / 8);
+}
